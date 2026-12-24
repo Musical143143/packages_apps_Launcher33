@@ -97,7 +97,7 @@ public class AllAppsSearchUiDelegate {
 
     /** Creates and returns a new {@link SearchAlgorithm}. */
     public SearchAlgorithm<AdapterItem> createSearchAlgorithm() {
-        return new DefaultAppSearchAlgorithm(mAppsView.getContext(),
+        return new UniversalSearchAlgorithm(mAppsView.getContext(),
                 mActivityContext.getUiExecutor(), /* addNoResultsMessage= */ true);
     }
 }

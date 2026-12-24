@@ -275,6 +275,15 @@ public class Launcher extends StatefulActivity<LauncherState>
         implements InvariantDeviceProfile.OnIDPChangeListener {
     public static final String TAG = "Launcher";
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+            int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // Universal search asks for contacts access; re-run the query once the user answers.
+        com.android.launcher3.allapps.search.UniversalSearchAlgorithm.onPermissionResult(
+                requestCode);
+    }
+
     public static final ContextTracker.ActivityTracker<Launcher> ACTIVITY_TRACKER =
             new ContextTracker.ActivityTracker<>();
 

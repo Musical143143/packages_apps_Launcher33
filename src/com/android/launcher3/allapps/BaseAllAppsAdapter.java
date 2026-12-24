@@ -43,6 +43,7 @@ import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.R;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
+import com.android.launcher3.allapps.search.UniversalSearchResult;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher;
@@ -71,7 +72,9 @@ public abstract class BaseAllAppsAdapter
     public static final int VIEW_TYPE_PRIVATE_SPACE_SYS_APPS_DIVIDER = 1 << 7;
     public static final int VIEW_TYPE_BOTTOM_VIEW_TO_SCROLL_TO = 1 << 8;
     public static final int VIEW_TYPE_PRIVATE_SPACE_APP_ICON = 1 << 9;
-    public static final int NEXT_ID = 10;
+    // A universal search row: a Settings screen, contact or web suggestion
+    public static final int VIEW_TYPE_SEARCH_RESULT = 1 << 10;
+    public static final int NEXT_ID = 11;
 
     // Common view type masks
     public static final int VIEW_TYPE_MASK_DIVIDER = VIEW_TYPE_ALL_APPS_DIVIDER;
@@ -113,6 +116,8 @@ public abstract class BaseAllAppsAdapter
         public AppInfo itemInfo = null;
         // Private App Decorator
         public SectionDecorationInfo decorationInfo = null;
+        // The row content, for VIEW_TYPE_SEARCH_RESULT items
+        public UniversalSearchResult searchResult = null;
         public AdapterItem(int viewType) {
             this.viewType = viewType;
         }
@@ -123,6 +128,12 @@ public abstract class BaseAllAppsAdapter
         public static AdapterItem asApp(AppInfo appInfo) {
             AdapterItem item = new AdapterItem(VIEW_TYPE_ICON);
             item.itemInfo = appInfo;
+            return item;
+        }
+
+        public static AdapterItem asSearchResult(UniversalSearchResult result) {
+            AdapterItem item = new AdapterItem(VIEW_TYPE_SEARCH_RESULT);
+            item.searchResult = result;
             return item;
         }
 
@@ -144,6 +155,10 @@ public abstract class BaseAllAppsAdapter
          */
         public boolean isSameAs(AdapterItem other) {
             if (other == null || other.viewType != viewType || other.getClass() != getClass()) {
+                return false;
+            }
+            if (viewType == VIEW_TYPE_SEARCH_RESULT) {
+                // Search rows carry no AppInfo to compare, so always rebind them.
                 return false;
             }
             if (viewType == VIEW_TYPE_ICON || viewType == VIEW_TYPE_PRIVATE_SPACE_APP_ICON) {
@@ -247,6 +262,9 @@ public abstract class BaseAllAppsAdapter
                     return true;
                 });
                 return new ViewHolder(icon);
+            case VIEW_TYPE_SEARCH_RESULT:
+                return new ViewHolder(mLayoutInflater.inflate(
+                        R.layout.search_result_row, parent, false));
             case VIEW_TYPE_EMPTY_SEARCH:
                 return new ViewHolder(mLayoutInflater.inflate(
                         mActivityContext instanceof SecondaryDisplayLauncher sdl
@@ -278,6 +296,15 @@ public abstract class BaseAllAppsAdapter
                 }
                 throw new RuntimeException("Unexpected view type" + viewType);
         }
+    }
+
+    /** Fills a universal search row and makes it open its result when tapped. */
+    private static void bindSearchResult(View row, UniversalSearchResult result) {
+        ((android.widget.ImageView) row.findViewById(R.id.search_result_icon))
+                .setImageDrawable(result.icon);
+        ((TextView) row.findViewById(R.id.search_result_title)).setText(result.title);
+        ((TextView) row.findViewById(R.id.search_result_subtitle)).setText(result.subtitle);
+        row.setOnClickListener(v -> result.launch(v.getContext()));
     }
 
     @Override
@@ -323,6 +350,11 @@ public abstract class BaseAllAppsAdapter
                         icon.setVisibility(GONE);
                     }
                 }
+                break;
+            }
+            case VIEW_TYPE_SEARCH_RESULT: {
+                UniversalSearchResult result = mApps.getAdapterItems().get(position).searchResult;
+                bindSearchResult(holder.itemView, result);
                 break;
             }
             case VIEW_TYPE_EMPTY_SEARCH: {

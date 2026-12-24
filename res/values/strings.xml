@@ -850,6 +850,29 @@
     <string name="delete_screen_cancel">Cancel</string>
     <string name="delete_screen_confirm">Confirm</string>
     <!-- App drawer: All / Categories toggle and category names. -->
+    <!-- Universal search: Settings screens, result subtitles. -->
+    <string name="search_setting_wifi">Wi-Fi</string>
+    <string name="search_setting_bluetooth">Bluetooth</string>
+    <string name="search_setting_display">Display</string>
+    <string name="search_setting_sound">Sound</string>
+    <string name="search_setting_battery">Battery</string>
+    <string name="search_setting_location">Location</string>
+    <string name="search_setting_apps">Apps</string>
+    <string name="search_setting_storage">Storage</string>
+    <string name="search_setting_date_time">Date &amp; time</string>
+    <string name="search_setting_accessibility">Accessibility</string>
+    <string name="search_setting_security">Security</string>
+    <string name="search_setting_privacy">Privacy</string>
+    <string name="search_setting_language">Language &amp; input</string>
+    <string name="search_setting_notifications">Notifications</string>
+    <string name="search_setting_airplane">Airplane mode</string>
+    <string name="search_setting_accounts">Accounts</string>
+    <string name="search_setting_about">About phone</string>
+    <string name="search_setting_developer">Developer options</string>
+    <string name="search_setting_wireless">Wireless &amp; networks</string>
+    <string name="search_result_settings_subtitle">Settings</string>
+    <string name="search_result_contact_subtitle">Contact</string>
+    <string name="search_result_web_subtitle">Search the web</string>
     <string name="all_apps_mode_all">All</string>
     <string name="all_apps_mode_categories">Categories</string>
     <string name="all_apps_recently_installed">Recently installed</string>
