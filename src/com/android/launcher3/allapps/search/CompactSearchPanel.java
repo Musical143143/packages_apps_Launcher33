@@ -17,6 +17,7 @@ package com.android.launcher3.allapps.search;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -28,6 +29,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -55,6 +57,7 @@ public final class CompactSearchPanel {
     private final LinearLayout mPanel;
     private final EditText mQuery;
     private final LinearLayout mRows;
+    private final View mScrim;
     private final float mDensity;
     private boolean mShowing;
 
@@ -66,6 +69,13 @@ public final class CompactSearchPanel {
         Context context = launcher;
         mDensity = context.getResources().getDisplayMetrics().density;
         int pad = Math.round(12 * mDensity);
+
+        // Full-screen transparent layer under the panel: tapping outside the panel closes it.
+        mScrim = new View(context);
+        mScrim.setVisibility(View.GONE);
+        mScrim.setOnClickListener(v -> hide());
+        mHost.addView(mScrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         mPanel = new LinearLayout(context);
         mPanel.setOrientation(LinearLayout.VERTICAL);
@@ -121,6 +131,7 @@ public final class CompactSearchPanel {
         lp.bottomMargin = Math.max(0, mHost.getHeight() - anchor.getTop() + gap);
         lp.width = Math.min(Math.round(340 * mDensity), mHost.getWidth() - 2 * margin);
         mPanel.setLayoutParams(lp);
+        mScrim.setVisibility(View.VISIBLE);
         mPanel.setVisibility(View.VISIBLE);
         mShowing = true;
         mQuery.setText("");
@@ -135,6 +146,7 @@ public final class CompactSearchPanel {
     /** Hides the panel and the keyboard. */
     public void hide() {
         mShowing = false;
+        mScrim.setVisibility(View.GONE);
         mPanel.setVisibility(View.GONE);
         InputMethodManager imm = mLauncher.getSystemService(InputMethodManager.class);
         if (imm != null) {
@@ -173,35 +185,53 @@ public final class CompactSearchPanel {
             }
             CharSequence title;
             CharSequence subtitle = null;
+            Drawable icon;
             if (item.itemInfo != null) {
                 title = item.itemInfo.title;
+                icon = item.itemInfo.bitmap.getBadgeDrawable(mLauncher, false);
             } else if (item.searchResult != null) {
                 title = item.searchResult.title;
                 subtitle = item.searchResult.subtitle;
+                icon = item.searchResult.icon;
             } else {
                 continue;
             }
             String label = (subtitle == null || subtitle.length() == 0)
                     ? String.valueOf(title) : title + " · " + subtitle;
-            addRow(label, () -> launch(item));
+            addRow(label, icon, () -> launch(item));
         }
-        addRow(mLauncher.getString(R.string.compact_search_all_apps), () -> {
+        addRow(mLauncher.getString(R.string.compact_search_all_apps),
+                mLauncher.getDrawable(R.drawable.ic_allapps_search), () -> {
             hide();
             mOpenAllApps.run();
         });
     }
 
-    private void addRow(CharSequence label, Runnable onClick) {
+    private void addRow(CharSequence label, Drawable icon, Runnable onClick) {
         Context context = mLauncher;
-        TextView row = new TextView(context);
         int pad = Math.round(12 * mDensity);
+        int iconSize = Math.round(28 * mDensity);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(pad, pad, pad, pad);
-        row.setText(label);
-        row.setSingleLine(true);
-        row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         TypedValue ripple = new TypedValue();
         context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
         row.setBackgroundResource(ripple.resourceId);
+        if (icon != null) {
+            ImageView image = new ImageView(context);
+            image.setImageDrawable(icon);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(image, new LinearLayout.LayoutParams(iconSize, iconSize));
+        }
+        TextView text = new TextView(context);
+        text.setText(label);
+        text.setSingleLine(true);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        textLp.setMarginStart(icon != null ? Math.round(12 * mDensity) : 0);
+        row.addView(text, textLp);
         row.setOnClickListener(v -> onClick.run());
         mRows.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
