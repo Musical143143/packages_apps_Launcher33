@@ -228,10 +228,31 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     public static final int RECENTS_DESK_LAUNCH_DURATION =
             enableRecentsTransitionTuning() ? 500 : RECENTS_LAUNCH_DURATION;
     private static final int LAUNCHER_RESUME_START_DELAY = 100;
-    // Nothing OS-style close: a quick, soft settle into the icon.
-    private static final int CLOSING_TRANSITION_DURATION_MS = 280;
-    private static final Interpolator NOTHING_CLOSE_INTERPOLATOR =
-            new PathInterpolator(0.2f, 0f, 0f, 1f);
+    private static final int CLOSING_TRANSITION_DURATION_MS = 250;
+
+    /**
+     * Closing-animation presets selectable in settings. DEFAULT keeps the original launcher
+     * timing; COLOROS uses a smooth ease-in-out; NOTHING uses a quick, soft settle.
+     */
+    private enum AppAnimationStyle {
+        DEFAULT(250, DECELERATE_1_7),
+        COLOROS(300, new PathInterpolator(0.25f, 0.1f, 0.25f, 1f)),
+        NOTHING(280, new PathInterpolator(0.2f, 0f, 0f, 1f));
+
+        final int closeDurationMs;
+        final Interpolator closeInterpolator;
+
+        AppAnimationStyle(int closeDurationMs, Interpolator closeInterpolator) {
+            this.closeDurationMs = closeDurationMs;
+            this.closeInterpolator = closeInterpolator;
+        }
+
+        static AppAnimationStyle fromPref(String value) {
+            if ("coloros".equals(value)) return COLOROS;
+            if ("nothing".equals(value)) return NOTHING;
+            return DEFAULT;
+        }
+    }
     public static final int SPLIT_LAUNCH_DURATION = 370;
     public static final int SPLIT_DIVIDER_ANIM_DURATION = 100;
 
@@ -1904,6 +1925,15 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     /**
      * Closing window animator that moves the window down and offscreen.
      */
+    private AppAnimationStyle getAppAnimationStyle() {
+        try {
+            return AppAnimationStyle.fromPref(
+                    LauncherPrefs.get(mLauncher).get(LauncherPrefs.APP_ANIMATION_STYLE));
+        } catch (RuntimeException e) {
+            return AppAnimationStyle.DEFAULT;
+        }
+    }
+
     private Animator getFallbackClosingWindowAnimators(RemoteAnimationTarget[] appTargets) {
         AnimatedSurface[] appSurfaces = AnimatedSurfaceUtils.mapFromTargets(appTargets);
         final int rotationChange = getRotationChange(appSurfaces);
@@ -1912,7 +1942,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         Point tmpPos = new Point();
         Rect tmpRect = new Rect();
         ValueAnimator closingAnimator = ValueAnimator.ofFloat(0, 1);
-        int duration = CLOSING_TRANSITION_DURATION_MS;
+        AppAnimationStyle animStyle = getAppAnimationStyle();
+        int duration = animStyle.closeDurationMs;
         float windowCornerRadius = getWindowCornerRadius(mLauncher);
         float startShadowRadius = areAllSurfacesTranslucent(appSurfaces) ? 0 : mMaxShadowRadius;
         closingAnimator.setDuration(duration);
@@ -1923,10 +1954,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 ? clampToDuration(LINEAR, 0, 100, duration)
                 : clampToDuration(LINEAR, 25, 125, duration);
         closingAnimator.addUpdateListener(new MultiValueUpdateListener() {
-            FloatProp mDy = new FloatProp(0, translateY, NOTHING_CLOSE_INTERPOLATOR);
-            FloatProp mScale = new FloatProp(1f, endScale, NOTHING_CLOSE_INTERPOLATOR);
+            FloatProp mDy = new FloatProp(0, translateY, animStyle.closeInterpolator);
+            FloatProp mScale = new FloatProp(1f, endScale, animStyle.closeInterpolator);
             FloatProp mAlpha = new FloatProp(1f, 0f, alphaInterpolator);
-            FloatProp mShadowRadius = new FloatProp(startShadowRadius, 0, NOTHING_CLOSE_INTERPOLATOR);
+            FloatProp mShadowRadius = new FloatProp(startShadowRadius, 0,
+                    animStyle.closeInterpolator);
 
             @Override
             public void onUpdate(float percent, boolean initOnly) {

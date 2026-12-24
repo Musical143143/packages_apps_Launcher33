@@ -960,6 +960,17 @@
     <string name="transition_apply">Apply</string>
     <string name="transition_cancel">Cancel</string>
     <string name="show_badge_count_title">Show notification count</string>
+    <string name="app_animation_style_title">App open and close animation</string>
+    <string-array name="app_animation_style_entries">
+        <item>Default</item>
+        <item>ColorOS</item>
+        <item>Nothing OS</item>
+    </string-array>
+    <string-array name="app_animation_style_values">
+        <item>default</item>
+        <item>coloros</item>
+        <item>nothing</item>
+    </string-array>
     <string name="edit_mode_done">Done</string>
     <string name="edit_mode_widgets">Widgets</string>
     <string name="edit_mode_wallpaper">Wallpaper &amp; style</string>
