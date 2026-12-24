@@ -1245,11 +1245,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Get the search/delete/uninstall bar
         mDropTargetBar = mDragLayer.findViewById(R.id.drop_target_bar);
 
-        // Home-screen search pill: opens the app drawer, where search lives.
+        // Home-screen search pill: opens the app drawer and focuses its search box.
         View homeSearchPill = mDragLayer.findViewById(R.id.home_search_pill);
         if (homeSearchPill != null) {
-            homeSearchPill.setOnClickListener(
-                    v -> getStateManager().goToState(ALL_APPS, true /* animated */));
+            homeSearchPill.setOnClickListener(v -> {
+                getStateManager().goToState(ALL_APPS, true /* animated */);
+                getAppsView().getSearchUiManager().focusSearchField();
+            });
         }
 
         // Setup Apps
