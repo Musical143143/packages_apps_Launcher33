@@ -32,6 +32,11 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothProfile;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -43,6 +48,7 @@ import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.service.notification.StatusBarNotification;
 import android.telephony.TelephonyCallback;
+import android.telecom.TelecomManager;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
@@ -71,6 +77,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Drives the home-screen dynamic island. It has three modes: compact (time or the current
@@ -103,6 +110,14 @@ public final class DynamicIslandController {
     private static final String KEY_BLUETOOTH = "bluetooth";
     private static final long BLUETOOTH_SHOW_MS = 4000L;
     private static final long TIMER_DONE_SHOW_MS = 6000L;
+    private static final String ACTION_BT_BATTERY =
+            "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
+    private static final String EXTRA_BT_BATTERY = "android.bluetooth.device.extra.BATTERY_LEVEL";
+    private static final UUID BATTERY_SERVICE =
+            UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
+    private static final UUID BATTERY_LEVEL =
+            UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
+    private static final long GATT_TIMEOUT_MS = 15000L;
     private static final String KEY_NAVIGATION = "navigation";
     private static final String KEY_SCREEN_RECORD = "screen_record";
     /** Charging currents at or above this (in microamps) are treated as fast charging. */
@@ -164,6 +179,12 @@ public final class DynamicIslandController {
     private long mTimerEndsAt;
     private Item mBluetoothItem;
     private boolean mBluetoothRegistered;
+    private final View mCallControls;
+    private final View mBtnAnswer;
+    private final View mBtnEndCall;
+    private int mEarbudBattery = -1;
+    private BluetoothDevice mLastBtDevice;
+    private BluetoothGatt mGatt;
     private final float mDensity;
     private final int mMinFlingVelocity;
     private final Map<String, Long> mTransientUntil = new HashMap<>();
@@ -226,6 +247,11 @@ public final class DynamicIslandController {
         mExtra = root.findViewById(R.id.dynamic_island_extra);
         mControls = root.findViewById(R.id.dynamic_island_controls);
         mDetailRow = root.findViewById(R.id.dynamic_island_detail_row);
+        mCallControls = root.findViewById(R.id.dynamic_island_call_controls);
+        mBtnAnswer = root.findViewById(R.id.dynamic_island_btn_answer);
+        mBtnEndCall = root.findViewById(R.id.dynamic_island_btn_end_call);
+        mBtnAnswer.setOnClickListener(v -> answerCall());
+        mBtnEndCall.setOnClickListener(v -> endCall());
         mBtnStopwatch = root.findViewById(R.id.dynamic_island_btn_stopwatch);
         mBtnTimer = root.findViewById(R.id.dynamic_island_btn_timer);
         mBtnStopwatch.setOnClickListener(v -> {
@@ -410,8 +436,9 @@ public final class DynamicIslandController {
     private void requestPhonePermission() {
         Context context = mRoot.getContext();
         if (context instanceof Activity) {
-            ((Activity) context).requestPermissions(
-                    new String[] {Manifest.permission.READ_PHONE_STATE}, REQUEST_PHONE_STATE);
+            ((Activity) context).requestPermissions(new String[] {
+                    Manifest.permission.READ_PHONE_STATE,
+                    Manifest.permission.ANSWER_PHONE_CALLS}, REQUEST_PHONE_STATE);
         }
     }
 
@@ -646,6 +673,14 @@ public final class DynamicIslandController {
         mExtra.setVisibility(expanded && mExtra.getText().length() > 0
                 ? View.VISIBLE : View.GONE);
         mControls.setVisibility(mMode == Mode.CONTROLS ? View.VISIBLE : View.GONE);
+        boolean inCall = prefs().get(LauncherPrefs.ISLAND_CALLS)
+                && (mCallState == TelephonyManager.CALL_STATE_RINGING
+                || mCallState == TelephonyManager.CALL_STATE_OFFHOOK);
+        mCallControls.setVisibility(expanded && inCall ? View.VISIBLE : View.GONE);
+        mBtnAnswer.setVisibility(mCallState == TelephonyManager.CALL_STATE_RINGING
+                ? View.VISIBLE : View.GONE);
+        mBtnEndCall.setVisibility(mCallState == TelephonyManager.CALL_STATE_OFFHOOK
+                ? View.VISIBLE : View.GONE);
     }
 
     /** Builds the activities to show, highest priority first, from the enabled sources. */
@@ -686,7 +721,7 @@ public final class DynamicIslandController {
                 out.add(new Item(KEY_CALL, 4, duration,
                         context.getString(R.string.island_call_ongoing, duration), false));
             }
-            if (!hasPhonePermission(context)) {
+            if (!hasPhonePermission(context) || !hasAnswerPermission(context)) {
                 out.add(new Item(KEY_CALL_HINT, 0,
                         context.getString(R.string.island_call_hint_short),
                         context.getString(R.string.island_call_hint), false));
@@ -886,6 +921,51 @@ public final class DynamicIslandController {
                 totalSeconds / 60L, totalSeconds % 60L);
     }
 
+    private static boolean hasAnswerPermission(Context context) {
+        return context.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Answers the ringing call. Needs ANSWER_PHONE_CALLS, which the user grants. */
+    @SuppressWarnings("deprecation")
+    private void answerCall() {
+        Context context = mRoot.getContext();
+        if (!hasAnswerPermission(context)) {
+            requestPhonePermission();
+            return;
+        }
+        TelecomManager tm = context.getSystemService(TelecomManager.class);
+        if (tm == null) {
+            return;
+        }
+        try {
+            tm.acceptRingingCall();
+        } catch (SecurityException e) {
+            Log.w("DynamicIsland", "Answering was refused", e);
+            requestPhonePermission();
+        }
+    }
+
+    /** Ends the active call. Needs ANSWER_PHONE_CALLS, which the user grants. */
+    @SuppressWarnings("deprecation")
+    private void endCall() {
+        Context context = mRoot.getContext();
+        if (!hasAnswerPermission(context)) {
+            requestPhonePermission();
+            return;
+        }
+        TelecomManager tm = context.getSystemService(TelecomManager.class);
+        if (tm == null) {
+            return;
+        }
+        try {
+            tm.endCall();
+        } catch (SecurityException e) {
+            Log.w("DynamicIsland", "Ending the call was refused", e);
+            requestPhonePermission();
+        }
+    }
+
     private static boolean hasPhonePermission(Context context) {
         return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
                 == PackageManager.PERMISSION_GRANTED;
@@ -1023,24 +1103,114 @@ public final class DynamicIslandController {
             if (device == null) {
                 return;
             }
-            boolean connected = BluetoothDevice.ACTION_ACL_CONNECTED.equals(intent.getAction());
-            String name = bluetoothName(context, device);
-            String kind = isAudioDevice(device)
-                    ? context.getString(R.string.island_bt_earbuds)
-                    : context.getString(R.string.island_bt_device);
-            String label = name != null ? name : kind;
-            String shortText = context.getString(connected
-                    ? R.string.island_bt_connected_short : R.string.island_bt_disconnected_short);
-            String expanded = context.getString(connected
-                    ? R.string.island_bt_connected : R.string.island_bt_disconnected, label);
-            mBluetoothItem = new Item(KEY_BLUETOOTH, 3, shortText, expanded, true);
-            mTransientUntil.put(KEY_BLUETOOTH,
-                    System.currentTimeMillis() + BLUETOOTH_SHOW_MS);
-            mHandler.removeCallbacks(mRefreshTransient);
-            mHandler.postDelayed(mRefreshTransient, BLUETOOTH_SHOW_MS + 50L);
-            refresh();
+            String action = intent.getAction();
+            if (ACTION_BT_BATTERY.equals(action)) {
+                int level = intent.getIntExtra(EXTRA_BT_BATTERY, -1);
+                if (level >= 0) {
+                    mEarbudBattery = level;
+                    showBluetooth(context, true, device);
+                }
+                return;
+            }
+            boolean connected = BluetoothDevice.ACTION_ACL_CONNECTED.equals(action);
+            mEarbudBattery = -1;
+            showBluetooth(context, connected, device);
+            if (connected && isAudioDevice(device)) {
+                readGattBattery(context, device);
+            } else if (!connected) {
+                closeGatt();
+            }
         }
     };
+
+    private void showBluetooth(Context context, boolean connected, BluetoothDevice device) {
+        mLastBtDevice = device;
+        String name = bluetoothName(context, device);
+        String kind = isAudioDevice(device)
+                ? context.getString(R.string.island_bt_earbuds)
+                : context.getString(R.string.island_bt_device);
+        String label = name != null ? name : kind;
+        String shortText = context.getString(connected
+                ? R.string.island_bt_connected_short : R.string.island_bt_disconnected_short);
+        String expanded;
+        if (connected && mEarbudBattery >= 0) {
+            expanded = context.getString(R.string.island_bt_connected_battery,
+                    label, mEarbudBattery);
+        } else {
+            expanded = context.getString(connected
+                    ? R.string.island_bt_connected : R.string.island_bt_disconnected, label);
+        }
+        mBluetoothItem = new Item(KEY_BLUETOOTH, 3, shortText, expanded, true);
+        mTransientUntil.put(KEY_BLUETOOTH, System.currentTimeMillis() + BLUETOOTH_SHOW_MS);
+        mHandler.removeCallbacks(mRefreshTransient);
+        mHandler.postDelayed(mRefreshTransient, BLUETOOTH_SHOW_MS + 50L);
+        refresh();
+    }
+
+    private final Runnable mGattTimeout = this::closeGatt;
+
+    /**
+     * Reads the standard GATT Battery Level characteristic. This works for BLE audio devices
+     * that expose the Battery Service; classic-only earbuds don't, and simply show no level.
+     */
+    @SuppressWarnings("deprecation")
+    private void readGattBattery(Context context, BluetoothDevice device) {
+        closeGatt();
+        mHandler.postDelayed(mGattTimeout, GATT_TIMEOUT_MS);
+        mGatt = device.connectGatt(context, false, new BluetoothGattCallback() {
+            @Override
+            public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    gatt.discoverServices();
+                } else {
+                    gatt.close();
+                    if (mGatt == gatt) {
+                        mGatt = null;
+                    }
+                }
+            }
+
+            @Override
+            public void onServicesDiscovered(BluetoothGatt gatt, int status) {
+                BluetoothGattService service = status == BluetoothGatt.GATT_SUCCESS
+                        ? gatt.getService(BATTERY_SERVICE) : null;
+                BluetoothGattCharacteristic level = service == null ? null
+                        : service.getCharacteristic(BATTERY_LEVEL);
+                if (level == null) {
+                    finishGatt(gatt, -1);
+                } else {
+                    gatt.readCharacteristic(level);
+                }
+            }
+
+            @Override
+            public void onCharacteristicRead(BluetoothGatt gatt,
+                    BluetoothGattCharacteristic characteristic, int status) {
+                byte[] value = characteristic.getValue();
+                int level = status == BluetoothGatt.GATT_SUCCESS && value != null
+                        && value.length > 0 ? value[0] & 0xFF : -1;
+                finishGatt(gatt, level);
+            }
+        }, BluetoothDevice.TRANSPORT_LE);
+    }
+
+    private void finishGatt(BluetoothGatt gatt, int level) {
+        mHandler.removeCallbacks(mGattTimeout);
+        gatt.disconnect();
+        if (level >= 0 && mLastBtDevice != null) {
+            mEarbudBattery = level;
+            showBluetooth(mRoot.getContext(), true, mLastBtDevice);
+        }
+    }
+
+    private void closeGatt() {
+        mHandler.removeCallbacks(mGattTimeout);
+        if (mGatt != null) {
+            mGatt.disconnect();
+            mGatt.close();
+            mGatt = null;
+        }
+    }
 
     private void registerBluetooth() {
         if (mBluetoothRegistered || !prefs().get(LauncherPrefs.ISLAND_BLUETOOTH)) {
@@ -1049,11 +1219,13 @@ public final class DynamicIslandController {
         IntentFilter filter = new IntentFilter();
         filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        filter.addAction(ACTION_BT_BATTERY);
         mRoot.getContext().registerReceiver(mBluetoothReceiver, filter);
         mBluetoothRegistered = true;
     }
 
     private void unregisterBluetooth() {
+        closeGatt();
         if (mBluetoothRegistered) {
             try {
                 mRoot.getContext().unregisterReceiver(mBluetoothReceiver);
