@@ -990,6 +990,9 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
     }
 
+    private Paint mBadgeTextPaint;
+    private Paint mBadgeFillPaint;
+
     private boolean shouldDrawCountBadge() {
         return hasDot() && mDotInfo.getNotificationCount() > 0
                 && LauncherPrefs.get(getContext()).get(LauncherPrefs.SHOW_BADGE_COUNT);
@@ -1005,12 +1008,21 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
         String text = mDotInfo.getNotificationCount() > 99
                 ? "99+" : String.valueOf(mDotInfo.getNotificationCount());
+        // Paints are cached: this runs every frame during dot and drag animations, and
+        // allocating paints per frame causes garbage-collection hitches.
+        if (mBadgeTextPaint == null) {
+            float density = getResources().getDisplayMetrics().density;
+            mBadgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mBadgeTextPaint.setColor(Color.WHITE);
+            mBadgeTextPaint.setTextSize(11f * density);
+            mBadgeTextPaint.setTextAlign(Paint.Align.CENTER);
+            mBadgeTextPaint.setFakeBoldText(true);
+            mBadgeFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mBadgeFillPaint.setColor(0xFFFF3B30);
+        }
+        Paint textPaint = mBadgeTextPaint;
+        Paint fill = mBadgeFillPaint;
         float density = getResources().getDisplayMetrics().density;
-        Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        textPaint.setColor(Color.WHITE);
-        textPaint.setTextSize(11f * density);
-        textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setFakeBoldText(true);
         float height = 18f * density * scale;
         float textWidth = textPaint.measureText(text);
         float width = Math.max(height, textWidth + 10f * density * scale);
@@ -1018,8 +1030,6 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         float top = iconBounds.top;
         RectF badge = new RectF(right - width * 0.7f, top - height * 0.3f,
                 right - width * 0.7f + width, top - height * 0.3f + height);
-        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setColor(0xFFFF3B30);
         canvas.drawRoundRect(badge, height / 2f, height / 2f, fill);
         Paint.FontMetrics metrics = textPaint.getFontMetrics();
         float baseline = badge.centerY() - (metrics.ascent + metrics.descent) / 2f;
