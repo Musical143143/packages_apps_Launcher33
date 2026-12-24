@@ -34,6 +34,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import com.android.launcher3.LauncherPrefChangeListener
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import java.text.SimpleDateFormat
@@ -75,6 +77,10 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
     private val timeText = TextView(context)
     private val dateText = TextView(context)
     private var receiverRegistered = false
+
+    private val prefListener = LauncherPrefChangeListener { key ->
+        if (key == LauncherPrefs.CLOCK_HOUR_COLOR.sharedPrefKey) refresh()
+    }
 
     private val tickReceiver =
         object : BroadcastReceiver() {
@@ -134,24 +140,32 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
         val locale = Locale.getDefault()
         val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
         val time = SimpleDateFormat(pattern, locale).format(now)
+        val hourColor = hourColor()
 
         dayText.text = SimpleDateFormat("EEEE", locale).format(now)
         dateText.text = SimpleDateFormat("d MMMM", locale).format(now)
         timeText.text =
             SpannableString(time).apply {
-                if (time.isNotEmpty()) {
-                    setSpan(
-                        ForegroundColorSpan(RED_DIGIT),
-                        0,
-                        1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
+                val hourEnd = time.indexOf(':').takeIf { it > 0 } ?: time.length
+                setSpan(
+                    ForegroundColorSpan(hourColor),
+                    0,
+                    hourEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
     }
 
+    private fun hourColor(): Int =
+        try {
+            Color.parseColor(LauncherPrefs.get(context).get(LauncherPrefs.CLOCK_HOUR_COLOR))
+        } catch (e: IllegalArgumentException) {
+            DEFAULT_HOUR_COLOR
+        }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        LauncherPrefs.get(context).addListener(prefListener, LauncherPrefs.CLOCK_HOUR_COLOR)
         refresh()
         if (!receiverRegistered) {
             val filter =
@@ -171,6 +185,7 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
     }
 
     override fun onDetachedFromWindow() {
+        LauncherPrefs.get(context).removeListener(prefListener, LauncherPrefs.CLOCK_HOUR_COLOR)
         if (receiverRegistered) {
             context.unregisterReceiver(tickReceiver)
             receiverRegistered = false
@@ -179,4 +194,4 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
     }
 }
 
-private const val RED_DIGIT = 0xFFFF3B30.toInt()
+private val DEFAULT_HOUR_COLOR = 0xFFFF3B30.toInt()

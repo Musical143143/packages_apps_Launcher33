@@ -892,6 +892,27 @@
     <string name="recent_tasks_layout_flat">Flat</string>
     <string name="recent_display_ram_title">Display RAM information</string>
     <string name="recent_memory_info">%1$s GB available | %2$s GB total</string>
+    <string name="clock_hour_color_title">Clock widget hour color</string>
+    <string-array name="clock_hour_color_entries">
+        <item>Red</item>
+        <item>Blue</item>
+        <item>Green</item>
+        <item>Orange</item>
+        <item>Purple</item>
+        <item>Pink</item>
+        <item>Teal</item>
+        <item>White</item>
+    </string-array>
+    <string-array name="clock_hour_color_values">
+        <item>#FF3B30</item>
+        <item>#0A84FF</item>
+        <item>#30D158</item>
+        <item>#FF9F0A</item>
+        <item>#BF5AF2</item>
+        <item>#FF2D55</item>
+        <item>#64D2FF</item>
+        <item>#FFFFFF</item>
+    </string-array>
     <string-array name="recent_tasks_layout_entries">
         <item>@string/recent_tasks_layout_stacked</item>
         <item>@string/recent_tasks_layout_flat</item>

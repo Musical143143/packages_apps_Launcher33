@@ -90,6 +90,14 @@
         android:key="pref_trust_apps"
         android:title="@string/trust_apps_manager_name" />
 
+    <ListPreference
+        android:key="pref_clock_hour_color"
+        android:title="@string/clock_hour_color_title"
+        android:entries="@array/clock_hour_color_entries"
+        android:entryValues="@array/clock_hour_color_values"
+        android:defaultValue="#FF3B30"
+        android:persistent="true" />
+
     <SwitchPreferenceCompat
         android:key="pref_show_badge_count"
         android:title="@string/show_badge_count_title"
