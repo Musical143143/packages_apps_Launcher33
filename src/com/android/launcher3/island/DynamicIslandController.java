@@ -19,6 +19,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
 import android.Manifest;
 import android.animation.LayoutTransition;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlarmManager;
@@ -60,6 +61,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -110,6 +112,7 @@ public final class DynamicIslandController {
     private static final String KEY_BLUETOOTH = "bluetooth";
     private static final long BLUETOOTH_SHOW_MS = 4000L;
     private static final long TIMER_DONE_SHOW_MS = 6000L;
+    private static final long GLOW_DURATION_MS = 1100L;
     private static final String ACTION_BT_BATTERY =
             "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
     private static final String EXTRA_BT_BATTERY = "android.bluetooth.device.extra.BATTERY_LEVEL";
@@ -149,6 +152,8 @@ public final class DynamicIslandController {
                 }
             };
     private boolean mFastCharging;
+    private IslandGlowDrawable mGlow;
+    private ValueAnimator mGlowAnim;
     private Item mNavigationItem;
     private String mNavigationKey;
     private Item mScreenRecordItem;
@@ -351,6 +356,7 @@ public final class DynamicIslandController {
     /** Stops updates and collapses while Launcher is paused. */
     public void pause() {
         mRunning = false;
+        cancelGlow();
         mHandler.removeCallbacks(mMinuteTick);
         mHandler.removeCallbacks(mAutoCollapse);
         mHandler.removeCallbacks(mRefreshTransient);
@@ -872,7 +878,50 @@ public final class DynamicIslandController {
         mTransientUntil.put(KEY_NOTIFICATION, System.currentTimeMillis() + NOTIFICATION_SHOW_MS);
         mHandler.removeCallbacks(mRefreshTransient);
         mHandler.postDelayed(mRefreshTransient, NOTIFICATION_SHOW_MS + 50L);
+        pulseGlow();
         refresh();
+    }
+
+    /** Plays the spring-wave glow around the island when a notification arrives. */
+    private void pulseGlow() {
+        if (!mRunning || !prefs().get(LauncherPrefs.ISLAND_GLOW)) {
+            return;
+        }
+        if (mGlow == null) {
+            mGlow = new IslandGlowDrawable(mDensity);
+        }
+        mGlow.setBounds(0, 0, mRoot.getWidth(), mRoot.getHeight());
+        mRoot.getOverlay().add(mGlow);
+        if (mGlowAnim != null) {
+            mGlowAnim.cancel();
+        }
+        final IslandGlowDrawable glow = mGlow;
+        mGlowAnim = ValueAnimator.ofFloat(0f, 1f);
+        mGlowAnim.setDuration(duration(GLOW_DURATION_MS));
+        mGlowAnim.setInterpolator(new LinearInterpolator());
+        mGlowAnim.addUpdateListener(a -> glow.setProgress((float) a.getAnimatedValue()));
+        mGlowAnim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                mRoot.getOverlay().remove(glow);
+            }
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                mRoot.getOverlay().remove(glow);
+            }
+        });
+        mGlowAnim.start();
+    }
+
+    private void cancelGlow() {
+        if (mGlowAnim != null) {
+            mGlowAnim.cancel();
+            mGlowAnim = null;
+        }
+        if (mGlow != null) {
+            mRoot.getOverlay().remove(mGlow);
+        }
     }
 
     private void onNotificationRemoved(StatusBarNotification sbn) {

@@ -222,6 +222,12 @@
             android:persistent="true" />
 
         <SwitchPreferenceCompat
+            android:key="pref_island_glow"
+            android:title="@string/island_glow_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
             android:key="pref_island_screen_record"
             android:title="@string/island_screen_record_title"
             android:defaultValue="true"

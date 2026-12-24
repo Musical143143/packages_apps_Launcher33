@@ -1007,6 +1007,7 @@
     <string name="island_screen_record_short">Recording</string>
     <string name="island_screen_record">Screen recording is on</string>
     <string name="island_fast_charging">Fast charging · %1$d%%</string>
+    <string name="island_glow_title">Notification glow</string>
     <string-array name="island_size_entries">
         <item>Small</item>
         <item>Medium</item>
