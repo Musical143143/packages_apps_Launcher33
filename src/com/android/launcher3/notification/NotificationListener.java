@@ -255,6 +255,7 @@ public class NotificationListener extends NotificationListenerService {
     public void onNotificationPosted(final StatusBarNotification sbn) {
         if (sbn != null) {
             mWorkerHandler.obtainMessage(MSG_NOTIFICATION_POSTED, sbn).sendToTarget();
+            com.android.launcher3.island.IslandNotificationBridge.onPosted(sbn);
         }
     }
 

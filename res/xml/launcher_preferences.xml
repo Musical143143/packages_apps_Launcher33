@@ -164,6 +164,18 @@
             android:persistent="true" />
 
         <SwitchPreferenceCompat
+            android:key="pref_island_calls"
+            android:title="@string/island_calls_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_island_notifications"
+            android:title="@string/island_notifications_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
             android:key="pref_island_clipboard"
             android:title="@string/island_clipboard_title"
             android:defaultValue="true"

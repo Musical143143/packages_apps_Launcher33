@@ -17,20 +17,31 @@ package com.android.launcher3.island;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 
+import android.Manifest;
 import android.animation.LayoutTransition;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.AlarmClock;
+import android.service.notification.StatusBarNotification;
+import android.telephony.TelephonyCallback;
+import android.telephony.TelephonyManager;
+import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.Log;
 import android.view.GestureDetector;
@@ -78,6 +89,11 @@ public final class DynamicIslandController {
     private static final String KEY_ALARM = "alarm";
     private static final String KEY_MEDIA = "media";
     private static final String KEY_MEDIA_HINT = "media_hint";
+    private static final String KEY_CALL = "call";
+    private static final String KEY_CALL_HINT = "call_hint";
+    private static final String KEY_NOTIFICATION = "notification";
+    private static final long NOTIFICATION_SHOW_MS = 6000L;
+    private static final int REQUEST_PHONE_STATE = 4231;
     private static final long CLIPBOARD_SHOW_MS = 4000L;
     private static final long FULL_CHARGE_SHOW_MS = 5000L;
     private static final long BASE_TRANSITION_MS = 380L;
@@ -87,6 +103,14 @@ public final class DynamicIslandController {
     private final TextView mDetail;
     private final TextView mExtra;
     private final View mControls;
+    private final View mDetailRow;
+    private final ImageView mIcon;
+    private final IslandNotificationBridge.Listener mNotifListener = this::onNotificationPosted;
+    private final TelephonyCallback mCallCallback = new CallListener();
+    private boolean mCallRegistered;
+    private int mCallState = TelephonyManager.CALL_STATE_IDLE;
+    private long mCallStartedAt;
+    private Item mLatestNotification;
     private final View mMediaRow;
     private final ImageView mArt;
     private final TextView mMediaTitle;
@@ -160,6 +184,8 @@ public final class DynamicIslandController {
         mDetail = root.findViewById(R.id.dynamic_island_detail);
         mExtra = root.findViewById(R.id.dynamic_island_extra);
         mControls = root.findViewById(R.id.dynamic_island_controls);
+        mDetailRow = root.findViewById(R.id.dynamic_island_detail_row);
+        mIcon = root.findViewById(R.id.dynamic_island_icon);
         mMediaRow = root.findViewById(R.id.dynamic_island_media);
         mArt = root.findViewById(R.id.dynamic_island_art);
         mMediaTitle = root.findViewById(R.id.dynamic_island_media_title);
@@ -227,6 +253,9 @@ public final class DynamicIslandController {
         if (prefs().get(LauncherPrefs.ISLAND_MEDIA)) {
             mMedia.start();
         }
+        if (prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
+            IslandNotificationBridge.addListener(mNotifListener);
+        }
         handleBattery(readStickyBattery());
         refresh();
         scheduleNextMinute();
@@ -239,6 +268,9 @@ public final class DynamicIslandController {
         mHandler.removeCallbacks(mAutoCollapse);
         mHandler.removeCallbacks(mRefreshTransient);
         unregisterListeners();
+        IslandNotificationBridge.removeListener(mNotifListener);
+        unregisterCall();
+        mHandler.removeCallbacks(mCallTick);
         mMedia.stop();
         removeScrim();
         mMode = Mode.COMPACT;
@@ -262,13 +294,48 @@ public final class DynamicIslandController {
             return;
         }
         Item active = activeItem();
-        if (active != null && KEY_MEDIA_HINT.equals(active.key)) {
-            startSafely(mRoot.getContext(), new Intent(
-                    android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-            collapse();
-            return;
+        if (active != null) {
+            switch (active.key) {
+                case KEY_MEDIA_HINT:
+                    startSafely(mRoot.getContext(), new Intent(
+                            android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    collapse();
+                    return;
+                case KEY_CALL_HINT:
+                    requestPhonePermission();
+                    return;
+                case KEY_NOTIFICATION:
+                    openNotification(active);
+                    return;
+                case KEY_CALL:
+                    startSafely(mRoot.getContext(), new Intent(Intent.ACTION_DIAL));
+                    collapse();
+                    return;
+                default:
+                    break;
+            }
         }
         scheduleAutoCollapse();
+    }
+
+    private void openNotification(Item item) {
+        if (item.intent != null) {
+            try {
+                item.intent.send();
+            } catch (PendingIntent.CanceledException e) {
+                Log.w("DynamicIsland", "Notification intent was cancelled", e);
+            }
+        }
+        mTransientUntil.put(KEY_NOTIFICATION, 0L);
+        collapse();
+    }
+
+    private void requestPhonePermission() {
+        Context context = mRoot.getContext();
+        if (context instanceof Activity) {
+            ((Activity) context).requestPermissions(
+                    new String[] {Manifest.permission.READ_PHONE_STATE}, REQUEST_PHONE_STATE);
+        }
     }
 
     private Item activeItem() {
@@ -458,6 +525,7 @@ public final class DynamicIslandController {
             return;
         }
         applySpeed();
+        syncCallRegistration();
         Context context = mRoot.getContext();
         Locale locale = Locale.getDefault();
         boolean is24 = DateFormat.is24HourFormat(context);
@@ -491,7 +559,10 @@ public final class DynamicIslandController {
         if (mediaShown) {
             bindMediaRow();
         }
-        mDetail.setVisibility(expanded && !mediaShown ? View.VISIBLE : View.GONE);
+        Drawable icon = active == null || !expanded || mediaShown ? null : active.icon;
+        mIcon.setImageDrawable(icon);
+        mIcon.setVisibility(icon == null ? View.GONE : View.VISIBLE);
+        mDetailRow.setVisibility(expanded && !mediaShown ? View.VISIBLE : View.GONE);
         mExtra.setVisibility(expanded && mExtra.getText().length() > 0
                 ? View.VISIBLE : View.GONE);
         mControls.setVisibility(mMode == Mode.CONTROLS ? View.VISIBLE : View.GONE);
@@ -518,6 +589,24 @@ public final class DynamicIslandController {
                 String pct = context.getString(R.string.island_activity_charging,
                         mBatteryPercent);
                 out.add(new Item(KEY_CHARGING, 2, pct, pct, false));
+            }
+        }
+        if (mLatestNotification != null && isTransientActive(KEY_NOTIFICATION, nowMs)) {
+            out.add(mLatestNotification);
+        }
+        if (prefs.get(LauncherPrefs.ISLAND_CALLS)) {
+            if (mCallState == TelephonyManager.CALL_STATE_RINGING) {
+                String ringing = context.getString(R.string.island_call_ringing);
+                out.add(new Item(KEY_CALL, 4, ringing, ringing, false));
+            } else if (mCallState == TelephonyManager.CALL_STATE_OFFHOOK) {
+                String duration = formatDuration(nowMs - mCallStartedAt);
+                out.add(new Item(KEY_CALL, 4, duration,
+                        context.getString(R.string.island_call_ongoing, duration), false));
+            }
+            if (!hasPhonePermission(context)) {
+                out.add(new Item(KEY_CALL_HINT, 0,
+                        context.getString(R.string.island_call_hint_short),
+                        context.getString(R.string.island_call_hint), false));
             }
         }
         if (prefs.get(LauncherPrefs.ISLAND_MEDIA)) {
@@ -579,6 +668,126 @@ public final class DynamicIslandController {
     }
 
     // ---- Event sources ------------------------------------------------------------------
+
+    private void onNotificationPosted(StatusBarNotification sbn) {
+        if (!mRunning || !prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
+            return;
+        }
+        Context context = mRoot.getContext();
+        if (sbn.getPackageName().equals(context.getPackageName())) {
+            return;
+        }
+        Notification n = sbn.getNotification();
+        if ((n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) {
+            return;
+        }
+        Bundle extras = n.extras;
+        CharSequence title = extras == null ? null : extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = extras == null ? null : extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
+            return;
+        }
+        String label = appLabel(context, sbn.getPackageName());
+        String headline = TextUtils.isEmpty(title) ? label : title.toString();
+        String body = TextUtils.isEmpty(text) ? "" : text.toString();
+        Drawable icon = null;
+        if (n.getSmallIcon() != null) {
+            try {
+                icon = n.getSmallIcon().loadDrawable(context);
+            } catch (RuntimeException e) {
+                icon = null;
+            }
+        }
+        mLatestNotification = new Item(KEY_NOTIFICATION, 3, headline,
+                body.isEmpty() ? label : label + " · " + body, true, icon, n.contentIntent);
+        mTransientUntil.put(KEY_NOTIFICATION, System.currentTimeMillis() + NOTIFICATION_SHOW_MS);
+        mHandler.removeCallbacks(mRefreshTransient);
+        mHandler.postDelayed(mRefreshTransient, NOTIFICATION_SHOW_MS + 50L);
+        refresh();
+    }
+
+    private static String appLabel(Context context, String pkg) {
+        PackageManager pm = context.getPackageManager();
+        try {
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+
+    private static String formatDuration(long millis) {
+        long totalSeconds = Math.max(0L, millis / 1000L);
+        return String.format(Locale.getDefault(), "%d:%02d",
+                totalSeconds / 60L, totalSeconds % 60L);
+    }
+
+    private static boolean hasPhonePermission(Context context) {
+        return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Registers for call state once the user has granted phone access. */
+    private void syncCallRegistration() {
+        Context context = mRoot.getContext();
+        boolean wanted = prefs().get(LauncherPrefs.ISLAND_CALLS) && mRunning
+                && hasPhonePermission(context);
+        if (wanted && !mCallRegistered) {
+            TelephonyManager tm = context.getSystemService(TelephonyManager.class);
+            if (tm != null) {
+                try {
+                    tm.registerTelephonyCallback(context.getMainExecutor(), mCallCallback);
+                    mCallRegistered = true;
+                } catch (SecurityException e) {
+                    Log.w("DynamicIsland", "Call state unavailable", e);
+                }
+            }
+        } else if (!wanted && mCallRegistered) {
+            unregisterCall();
+        }
+    }
+
+    private void unregisterCall() {
+        if (mCallRegistered) {
+            TelephonyManager tm = mRoot.getContext().getSystemService(TelephonyManager.class);
+            if (tm != null) {
+                tm.unregisterTelephonyCallback(mCallCallback);
+            }
+            mCallRegistered = false;
+        }
+        mCallState = TelephonyManager.CALL_STATE_IDLE;
+    }
+
+    private final Runnable mCallTick = new Runnable() {
+        @Override
+        public void run() {
+            refresh();
+            if (mRunning && mCallState == TelephonyManager.CALL_STATE_OFFHOOK) {
+                mHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
+
+    /** Receives call state changes; needs READ_PHONE_STATE. */
+    private final class CallListener extends TelephonyCallback
+            implements TelephonyCallback.CallStateListener {
+        @Override
+        public void onCallStateChanged(int state) {
+            if (state == TelephonyManager.CALL_STATE_OFFHOOK
+                    && mCallState != TelephonyManager.CALL_STATE_OFFHOOK) {
+                mCallStartedAt = System.currentTimeMillis();
+            }
+            if (state == TelephonyManager.CALL_STATE_RINGING) {
+                mCallStartedAt = System.currentTimeMillis();
+            }
+            mCallState = state;
+            mHandler.removeCallbacks(mCallTick);
+            if (state == TelephonyManager.CALL_STATE_OFFHOOK) {
+                mHandler.post(mCallTick);
+            } else {
+                refresh();
+            }
+        }
+    }
 
     private void handleBattery(Intent status) {
         if (status == null) {
@@ -677,13 +886,22 @@ public final class DynamicIslandController {
         final String compact;
         final String expanded;
         final boolean dismissible;
+        final Drawable icon;
+        final PendingIntent intent;
 
         Item(String key, int priority, String compact, String expanded, boolean dismissible) {
+            this(key, priority, compact, expanded, dismissible, null, null);
+        }
+
+        Item(String key, int priority, String compact, String expanded, boolean dismissible,
+                Drawable icon, PendingIntent intent) {
             this.key = key;
             this.priority = priority;
             this.compact = compact;
             this.expanded = expanded;
             this.dismissible = dismissible;
+            this.icon = icon;
+            this.intent = intent;
         }
     }
 }

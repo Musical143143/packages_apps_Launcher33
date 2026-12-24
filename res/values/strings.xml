@@ -979,6 +979,12 @@
     <string name="island_alarm_title">Alarm activity</string>
     <string name="island_clipboard_title">Clipboard activity</string>
     <string name="island_media_title">Media controls</string>
+    <string name="island_calls_title">Call status</string>
+    <string name="island_notifications_title">Notification previews</string>
+    <string name="island_call_ringing">Incoming call</string>
+    <string name="island_call_ongoing">Ongoing call · %1$s</string>
+    <string name="island_call_hint_short">Calls</string>
+    <string name="island_call_hint">Allow phone access to show call status</string>
     <string name="island_media_hint_short">Media</string>
     <string name="island_media_hint">Allow notification access for media controls</string>
     <string name="island_media_previous">Previous</string>
