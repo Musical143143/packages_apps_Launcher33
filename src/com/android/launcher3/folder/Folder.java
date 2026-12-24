@@ -1502,6 +1502,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mInfo.getContents().size();
     }
 
+    /** Moves every item out of this folder onto the home screen and removes the folder. */
+    public boolean ungroup() {
+        return mLauncherDelegate.ungroupFolder(this);
+    }
+
     void replaceFolderWithFinalItem() {
         mDestroyed = mLauncherDelegate.replaceFolderWithFinalItem(this);
     }

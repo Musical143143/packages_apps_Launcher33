@@ -32,6 +32,12 @@ import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -60,6 +66,79 @@ public class LauncherDelegate {
     @Nullable
     Launcher getLauncher() {
         return mLauncher;
+    }
+
+    /**
+     * Places every item of the folder on free home-screen cells and removes the folder. Does
+     * nothing (returns false) if not every item fits on the current screen.
+     */
+    boolean ungroupFolder(Folder folder) {
+        FolderInfo info = folder.mInfo;
+        if (info.getContents().isEmpty()) {
+            return false;
+        }
+        if (Folder.getOpen(mLauncher) == folder) {
+            folder.close(false);
+        }
+        CellLayout cellLayout = mLauncher.getCellLayout(info.container,
+                mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
+        List<ItemInfo> items = new ArrayList<>(info.getContents());
+        Map<ItemInfo, int[]> spots = new LinkedHashMap<>();
+        Set<Long> taken = new HashSet<>();
+        for (ItemInfo item : items) {
+            int[] spot = findFreeSpot(cellLayout, info, item, taken);
+            if (spot == null) {
+                return false; // not enough room: keep the folder as it is
+            }
+            spots.put(item, spot);
+            taken.add(cellKey(spot[0], spot[1]));
+        }
+
+        // Move each item out of the folder to its new cell.
+        for (Map.Entry<ItemInfo, int[]> entry : spots.entrySet()) {
+            ItemInfo item = entry.getKey();
+            int[] spot = entry.getValue();
+            info.getContents().remove(item);
+            mLauncher.getModelWriter().addOrMoveItemInDatabase(
+                    item, info.container, info.screenId, spot[0], spot[1]);
+        }
+
+        // Remove the now-empty folder, then place the moved items where the folder was.
+        mLauncher.getActivityComponent().getItemDeleteHandler().removeItem(
+                info, true /* deleteFromDb */, "folder ungrouped");
+        for (Map.Entry<ItemInfo, int[]> entry : spots.entrySet()) {
+            View icon = mLauncher.getItemInflater().inflateItem(entry.getKey(), cellLayout);
+            mLauncher.getWorkspace().addInScreenFromBind(icon, entry.getKey());
+        }
+        return true;
+    }
+
+    private static long cellKey(int x, int y) {
+        return ((long) x << 32) | (y & 0xffffffffL);
+    }
+
+    /** Finds a free top-left cell for [item], treating the folder's own cell as free. */
+    @Nullable
+    private static int[] findFreeSpot(CellLayout cellLayout, FolderInfo folderInfo,
+            ItemInfo item, Set<Long> taken) {
+        int spanX = Math.max(1, item.spanX);
+        int spanY = Math.max(1, item.spanY);
+        for (int y = 0; y + spanY <= cellLayout.getCountY(); y++) {
+            for (int x = 0; x + spanX <= cellLayout.getCountX(); x++) {
+                boolean free = true;
+                for (int i = x; i < x + spanX && free; i++) {
+                    for (int j = y; j < y + spanY && free; j++) {
+                        boolean isFolderCell = i == folderInfo.cellX && j == folderInfo.cellY;
+                        free = !taken.contains(cellKey(i, j))
+                                && (isFolderCell || !cellLayout.isOccupied(i, j));
+                    }
+                }
+                if (free) {
+                    return new int[] {x, y};
+                }
+            }
+        }
+        return null;
     }
 
     boolean replaceFolderWithFinalItem(Folder folder) {
@@ -160,6 +239,11 @@ public class LauncherDelegate {
 
         @Override
         boolean replaceFolderWithFinalItem(Folder folder) {
+            return false;
+        }
+
+        @Override
+        boolean ungroupFolder(Folder folder) {
             return false;
         }
 

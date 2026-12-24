@@ -900,4 +900,6 @@
         <item>stacked</item>
         <item>flat</item>
     </string-array>
+    <string name="folder_popup_rename">Rename</string>
+    <string name="folder_popup_ungroup">Ungroup</string>
 </resources>

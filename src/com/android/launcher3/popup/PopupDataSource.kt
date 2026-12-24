@@ -38,6 +38,7 @@ import com.android.launcher3.homescreenfiles.homeScreenFile
 import com.android.launcher3.homescreenfiles.isFileSystemFolderItem
 import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
+import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
@@ -61,9 +62,37 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    val renameFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.gm_edit_24,
+            labelResId = R.string.folder_popup_rename,
+            category = PopupCategory.SYSTEM_SHORTCUT,
+            type = "rename_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            if (view is FolderIcon) {
+                view.performClick()
+                view.folder.startEditingFolderName()
+            }
+        }
+
+    val ungroupFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_expand_arrows,
+            labelResId = R.string.folder_popup_ungroup,
+            category = PopupCategory.SYSTEM_SHORTCUT,
+            type = "ungroup_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            if (view is FolderIcon) {
+                view.folder.ungroup()
+            }
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         return when (itemInfo.itemType) {
-            ITEM_TYPE_FOLDER,
+            ITEM_TYPE_FOLDER ->
+                listOf(renameFolderDataSource, ungroupFolderDataSource, removeDataSource)
             ITEM_TYPE_APP_GROUP,
             ITEM_TYPE_APPWIDGET,
             ITEM_TYPE_CUSTOM_APPWIDGET -> listOf(removeDataSource)
