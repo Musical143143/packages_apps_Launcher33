@@ -58,6 +58,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.statehandlers.DepthController;
@@ -461,7 +462,9 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
             calculateLargeTileSize(context, dp, outRect);
         } else {
             Resources res = context.getResources();
-            float maxScale = res.getFloat(R.dimen.overview_max_scale);
+            // "Stacked" (default) shrinks neighbouring cards; "Flat" keeps cards at full size.
+            float maxScale = isFlatRecentsLayout(context)
+                    ? 1f : res.getFloat(R.dimen.overview_max_scale);
             int taskMargin = dp.getOverviewProfile().getTaskMarginPx();
             // In fake orientation, OverviewActions is hidden and we only leave a margin there.
             int overviewActionsClaimedSpace = orientationHandler.isLayoutNaturalToLauncher()
@@ -478,6 +481,11 @@ public abstract class BaseContainerInterface<STATE_TYPE extends BaseState<STATE_
                     outRect,
                     orientationHandler);
         }
+    }
+
+    /** Whether the user picked "Flat" in Recent tasks manager settings. */
+    private static boolean isFlatRecentsLayout(Context context) {
+        return "flat".equals(LauncherPrefs.get(context).get(LauncherPrefs.RECENTS_LAYOUT));
     }
 
     private void calculateLargeTileSize(Context context, DeviceProfile dp, Rect outRect) {
