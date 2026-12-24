@@ -908,4 +908,5 @@
     <string name="folder_size_1x1">1 × 1</string>
     <string name="folder_size_2x2">2 × 2</string>
     <string name="folder_size_3x3">3 × 3</string>
+    <string name="home_search_pill_label">Search</string>
 </resources>

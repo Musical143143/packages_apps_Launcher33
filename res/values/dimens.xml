@@ -567,4 +567,5 @@
     <dimen name="dialog_width">400dp</dimen>
 
     <dimen name="recents_memory_info_bottom_margin">8dp</dimen>
+    <dimen name="home_search_pill_bottom_margin">104dp</dimen>
 </resources>
