@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.allapps;
 
+import android.animation.TimeInterpolator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Process;
@@ -22,7 +24,9 @@ import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
@@ -30,6 +34,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+
+import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.BubbleTextView;
@@ -52,6 +58,21 @@ public class AllAppsCategoriesView extends FrameLayout {
     private static final int RECENT_MAX = 4;
     private static final int TILE_MINI_ICONS = 4;
 
+    // Motion: a fast-start, slow-end curve for opening and a quicker accelerating curve for
+    // closing, so the page leaves promptly without snapping.
+    private static final TimeInterpolator EMPHASIZED_DECELERATE =
+            new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
+    private static final TimeInterpolator EMPHASIZED_ACCELERATE =
+            new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
+    private static final long OPEN_DURATION_MS = 340;
+    private static final long CLOSE_DURATION_MS = 220;
+    private static final long ICON_DURATION_MS = 280;
+    private static final long ICON_STAGGER_MS = 22;
+    private static final long PRESS_DURATION_MS = 120;
+    private static final float OPEN_START_SCALE = 0.90f;
+    private static final float CLOSE_END_SCALE = 0.94f;
+    private static final float PRESS_SCALE = 0.96f;
+
     private final ActivityContext mActivityContext;
     private final float mDensity;
     private final int mTextColor;
@@ -62,6 +83,7 @@ public class AllAppsCategoriesView extends FrameLayout {
 
     private AppInfo[] mPersonalApps = AppInfo.EMPTY_ARRAY;
     private AppCategory mOpenCategory;
+    private boolean mDetailClosing;
 
     public AllAppsCategoriesView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -100,6 +122,8 @@ public class AllAppsCategoriesView extends FrameLayout {
 
         ScrollView detailScroll = new ScrollView(context);
         mDetailGrid = new GridLayout(context);
+        // While the page is closing, swallow touches so icons can't be launched mid-fade.
+        mDetailGrid.setOnTouchListener((v, event) -> mDetailClosing);
         detailScroll.addView(mDetailGrid, new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         detailColumn.addView(detailScroll, new LinearLayout.LayoutParams(
@@ -117,9 +141,45 @@ public class AllAppsCategoriesView extends FrameLayout {
 
     /** Opens the apps of one category over this page. */
     public void showCategory(AppCategory category) {
+        showCategory(category, null);
+    }
+
+    /**
+     * Opens the apps of one category over this page. The page grows out of {@code origin}, the
+     * tile that was tapped, when it is given.
+     */
+    public void showCategory(AppCategory category, @Nullable View origin) {
+        if (mOpenCategory == category && !mDetailClosing
+                && mDetail.getVisibility() == VISIBLE) {
+            return;
+        }
         mOpenCategory = category;
+        mDetailClosing = false;
         renderCategoryPage(category);
+
+        // Cancel any close or open still running so the new one starts from a clean state.
+        mDetail.animate().cancel();
+        mDetailGrid.setAlpha(1f);
         mDetail.setVisibility(VISIBLE);
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            resetDetailMotion();
+            return;
+        }
+
+        setDetailPivot(origin);
+        mDetail.setAlpha(0f);
+        mDetail.setScaleX(OPEN_START_SCALE);
+        mDetail.setScaleY(OPEN_START_SCALE);
+        mDetail.setLayerType(LAYER_TYPE_HARDWARE, null);
+        mDetail.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(OPEN_DURATION_MS)
+                .setInterpolator(EMPHASIZED_DECELERATE)
+                .withEndAction(() -> mDetail.setLayerType(LAYER_TYPE_NONE, null))
+                .start();
+        animateDetailContents();
     }
 
     /** Closes the open category page. Returns true if one was open. */
@@ -128,8 +188,87 @@ public class AllAppsCategoriesView extends FrameLayout {
             return false;
         }
         mOpenCategory = null;
-        mDetail.setVisibility(GONE);
+        mDetail.animate().cancel();
+        if (!ValueAnimator.areAnimatorsEnabled() || mDetail.getVisibility() != VISIBLE) {
+            mDetail.setVisibility(GONE);
+            resetDetailMotion();
+            return true;
+        }
+
+        mDetailClosing = true;
+        mDetail.setLayerType(LAYER_TYPE_HARDWARE, null);
+        mDetail.animate()
+                .alpha(0f)
+                .scaleX(CLOSE_END_SCALE)
+                .scaleY(CLOSE_END_SCALE)
+                .setDuration(CLOSE_DURATION_MS)
+                .setInterpolator(EMPHASIZED_ACCELERATE)
+                .withEndAction(() -> {
+                    mDetail.setVisibility(GONE);
+                    mDetail.setLayerType(LAYER_TYPE_NONE, null);
+                    resetDetailMotion();
+                    mDetailClosing = false;
+                })
+                .start();
         return true;
+    }
+
+    /** Pivots the page on the tapped tile, or on the centre if no tile is known. */
+    private void setDetailPivot(@Nullable View origin) {
+        if (origin == null || origin.getWidth() == 0) {
+            mDetail.setPivotX(getWidth() / 2f);
+            mDetail.setPivotY(getHeight() / 2f);
+            return;
+        }
+        int[] originXY = new int[2];
+        int[] rootXY = new int[2];
+        origin.getLocationOnScreen(originXY);
+        getLocationOnScreen(rootXY);
+        mDetail.setPivotX(originXY[0] - rootXY[0] + origin.getWidth() / 2f);
+        mDetail.setPivotY(originXY[1] - rootXY[1] + origin.getHeight() / 2f);
+    }
+
+    /** Title and icons rise in one after another, so the page feels assembled, not dropped. */
+    private void animateDetailContents() {
+        mDetailTitle.animate().cancel();
+        mDetailTitle.setAlpha(0f);
+        mDetailTitle.setTranslationY(dp(-8));
+        mDetailTitle.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(40)
+                .setDuration(ICON_DURATION_MS)
+                .setInterpolator(EMPHASIZED_DECELERATE)
+                .start();
+        for (int i = 0; i < mDetailGrid.getChildCount(); i++) {
+            View icon = mDetailGrid.getChildAt(i);
+            icon.animate().cancel();
+            icon.setAlpha(0f);
+            icon.setTranslationY(dp(14));
+            icon.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(60 + Math.min(i, 12) * ICON_STAGGER_MS)
+                    .setDuration(ICON_DURATION_MS)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .start();
+        }
+    }
+
+    /** Puts the page and its contents back to rest, ready for the next open. */
+    private void resetDetailMotion() {
+        mDetail.setAlpha(1f);
+        mDetail.setScaleX(1f);
+        mDetail.setScaleY(1f);
+        mDetailTitle.animate().cancel();
+        mDetailTitle.setAlpha(1f);
+        mDetailTitle.setTranslationY(0f);
+        for (int i = 0; i < mDetailGrid.getChildCount(); i++) {
+            View icon = mDetailGrid.getChildAt(i);
+            icon.animate().cancel();
+            icon.setAlpha(1f);
+            icon.setTranslationY(0f);
+        }
     }
 
     public boolean isCategoryOpen() {
@@ -194,7 +333,28 @@ public class AllAppsCategoriesView extends FrameLayout {
         tile.setBackground(roundRect(ColorUtils.setAlphaComponent(mTextColor, 0x1F), 20));
         tile.setClickable(true);
         tile.setFocusable(true);
-        tile.setOnClickListener(v -> showCategory(category));
+        tile.setOnClickListener(v -> showCategory(category, v));
+        // Press feedback: the tile eases down while pressed and springs back on release.
+        tile.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.animate().cancel();
+                    v.animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE)
+                            .setDuration(PRESS_DURATION_MS)
+                            .setInterpolator(EMPHASIZED_DECELERATE).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(PRESS_DURATION_MS)
+                            .setInterpolator(EMPHASIZED_DECELERATE).start();
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
 
         GridLayout mini = new GridLayout(getContext());
         mini.setColumnCount(2);
