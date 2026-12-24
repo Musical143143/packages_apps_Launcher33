@@ -960,6 +960,9 @@
     <string name="transition_apply">Apply</string>
     <string name="transition_cancel">Cancel</string>
     <string name="show_badge_count_title">Show notification count</string>
+    <string name="dynamic_island_title">Dynamic island</string>
+    <string name="dynamic_island_no_alarm">No alarm</string>
+    <string name="dynamic_island_next_alarm">Next alarm %1$s</string>
     <string name="app_animation_style_title">App open and close animation</string>
     <string-array name="app_animation_style_entries">
         <item>Default</item>

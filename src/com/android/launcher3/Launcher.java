@@ -133,6 +133,8 @@ import android.view.KeyboardShortcutGroup;
 import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
+
+import com.android.launcher3.island.DynamicIslandController;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -343,6 +345,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Thunk
     Hotseat mHotseat;
+    private DynamicIslandController mDynamicIsland;
 
     private DropTargetBar mDropTargetBar;
 
@@ -1165,6 +1168,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected void onResume() {
         TraceHelper.INSTANCE.beginSection(ON_RESUME_EVT);
         super.onResume();
+        updateDynamicIsland();
         mLauncherUiState.setIsResumedActivity(true);
         DragView.removeAllViews(this);
         TraceHelper.INSTANCE.endSection();
@@ -1172,6 +1176,9 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     protected void onPause() {
+        if (mDynamicIsland != null) {
+            mDynamicIsland.pause();
+        }
         // Ensure that items added to Launcher are queued until Launcher returns
         ItemInstallQueue.INSTANCE.get(this).pauseModelPush(FLAG_ACTIVITY_PAUSED);
 
@@ -1261,6 +1268,12 @@ public class Launcher extends StatefulActivity<LauncherState>
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             editBar.findViewById(R.id.home_edit_layout).setOnClickListener(openHomeSettings);
             editBar.findViewById(R.id.home_edit_home_settings).setOnClickListener(openHomeSettings);
+        }
+
+        // Dynamic island pill: shown only when enabled in settings.
+        View dynamicIsland = mDragLayer.findViewById(R.id.dynamic_island);
+        if (dynamicIsland != null) {
+            mDynamicIsland = new DynamicIslandController(dynamicIsland);
         }
 
         // Home-screen search pill: opens the app drawer and focuses its search box.
@@ -1523,6 +1536,17 @@ public class Launcher extends StatefulActivity<LauncherState>
      * Places the home-screen search pill a fixed gap above the top of the dock icons, measured
      * from the drag layer's bottom edge, so it never overlaps the dock on any phone.
      */
+    private void updateDynamicIsland() {
+        if (mDynamicIsland == null) {
+            return;
+        }
+        if (LauncherPrefs.get(this).get(LauncherPrefs.DYNAMIC_ISLAND)) {
+            mDynamicIsland.start();
+        } else {
+            mDynamicIsland.stop();
+        }
+    }
+
     private void updateHomeSearchPillPosition() {
         View pill = mDragLayer.findViewById(R.id.home_search_pill);
         if (pill == null || mHotseat == null || mHotseat.getShortcutsAndWidgets() == null

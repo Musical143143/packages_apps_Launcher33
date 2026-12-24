@@ -273,6 +273,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val TRANSITION_EFFECT = backedUpItem("pref_transition_effect", "default")
         @JvmField val SHOW_BADGE_COUNT = backedUpItem("pref_show_badge_count", true)
         @JvmField val CLOCK_HOUR_COLOR = backedUpItem("pref_clock_hour_color", "#FF3B30")
+        @JvmField val DYNAMIC_ISLAND = backedUpItem("pref_dynamic_island", false)
         @JvmField val APP_ANIMATION_STYLE = backedUpItem("pref_app_animation_style", "default")
         @JvmField val CLOCK_HOUR_COLOR_CUSTOM = backedUpItem("pref_clock_hour_color_custom", "#FF3B30")
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)

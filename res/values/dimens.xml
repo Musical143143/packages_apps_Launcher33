@@ -569,4 +569,9 @@
     <dimen name="recents_memory_info_bottom_margin">8dp</dimen>
     <dimen name="home_search_pill_bottom_margin">0dp</dimen>
     <dimen name="home_search_pill_dock_gap">12dp</dimen>
+    <dimen name="dynamic_island_top_margin">36dp</dimen>
+    <dimen name="dynamic_island_min_width">64dp</dimen>
+    <dimen name="dynamic_island_min_height">32dp</dimen>
+    <dimen name="dynamic_island_padding_horizontal">16dp</dimen>
+    <dimen name="dynamic_island_padding_vertical">6dp</dimen>
 </resources>

@@ -72,6 +72,13 @@
             android:layout_gravity="bottom|center_horizontal"
             android:layout_marginBottom="@dimen/home_search_pill_bottom_margin" />
         <include
+            android:id="@+id/dynamic_island"
+            layout="@layout/dynamic_island"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="@dimen/dynamic_island_top_margin" />
+        <include
             android:id="@+id/home_edit_bar"
             layout="@layout/home_edit_bar"
             android:layout_width="match_parent"
