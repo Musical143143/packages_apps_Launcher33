@@ -173,6 +173,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         // casting this.
         View screenshotButton = findViewById(R.id.action_screenshot);
         screenshotButton.setOnClickListener(this);
+        findViewById(R.id.action_close_task).setOnClickListener(this);
     }
 
     /**
@@ -192,6 +193,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         int id = view.getId();
         if (id == R.id.action_screenshot) {
             mCallbacks.onScreenshot();
+        } else if (id == R.id.action_close_task) {
+            mCallbacks.onCloseTask();
         }
     }
 

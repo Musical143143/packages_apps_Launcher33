@@ -401,6 +401,16 @@ public class TaskOverlayFactory {
             public void onScreenshot() {
                 endLiveTileMode(() -> saveScreenshot(mTask));
             }
+
+            @Override
+            public void onCloseTask() {
+                TaskView taskView = getTaskView();
+                RecentsView<?, ?> recentsView = taskView == null ? null
+                        : taskView.getRecentsView();
+                if (recentsView != null) {
+                    recentsView.dismissTaskView(taskView, true /* removeTask */);
+                }
+            }
         }
     }
 
@@ -411,5 +421,8 @@ public class TaskOverlayFactory {
     public interface OverlayUICallbacks {
         /** User has indicated they want to screenshot the current task. */
         void onScreenshot();
+
+        /** User has indicated they want to close the current task from Overview. */
+        default void onCloseTask() {}
     }
 }

@@ -37,6 +37,12 @@
             android:drawableStart="@drawable/ic_screenshot"
             android:text="@string/action_screenshot" />
 
+        <Button
+            android:id="@+id/action_close_task"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/action_close_task" />
+
     </LinearLayout>
 
     <TextView
