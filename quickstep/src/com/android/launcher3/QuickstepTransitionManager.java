@@ -228,7 +228,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     public static final int RECENTS_DESK_LAUNCH_DURATION =
             enableRecentsTransitionTuning() ? 500 : RECENTS_LAUNCH_DURATION;
     private static final int LAUNCHER_RESUME_START_DELAY = 100;
-    private static final int CLOSING_TRANSITION_DURATION_MS = 250;
+    private static final int CLOSING_TRANSITION_DURATION_MS = 300;
+    // ColorOS-style close: a smooth ease-in-out that settles into the icon without the sharp
+    // deceleration tail of the generic closing curve.
+    private static final Interpolator COLOROS_CLOSE_INTERPOLATOR =
+            new PathInterpolator(0.25f, 0.1f, 0.25f, 1f);
     public static final int SPLIT_LAUNCH_DURATION = 370;
     public static final int SPLIT_DIVIDER_ANIM_DURATION = 100;
 
@@ -1920,10 +1924,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 ? clampToDuration(LINEAR, 0, 100, duration)
                 : clampToDuration(LINEAR, 25, 125, duration);
         closingAnimator.addUpdateListener(new MultiValueUpdateListener() {
-            FloatProp mDy = new FloatProp(0, translateY, DECELERATE_1_7);
-            FloatProp mScale = new FloatProp(1f, endScale, DECELERATE_1_7);
+            FloatProp mDy = new FloatProp(0, translateY, COLOROS_CLOSE_INTERPOLATOR);
+            FloatProp mScale = new FloatProp(1f, endScale, COLOROS_CLOSE_INTERPOLATOR);
             FloatProp mAlpha = new FloatProp(1f, 0f, alphaInterpolator);
-            FloatProp mShadowRadius = new FloatProp(startShadowRadius, 0, DECELERATE_1_7);
+            FloatProp mShadowRadius = new FloatProp(startShadowRadius, 0, COLOROS_CLOSE_INTERPOLATOR);
 
             @Override
             public void onUpdate(float percent, boolean initOnly) {
