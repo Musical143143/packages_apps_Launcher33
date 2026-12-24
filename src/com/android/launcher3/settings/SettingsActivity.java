@@ -50,6 +50,7 @@ import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartFragmentCallback;
@@ -62,6 +63,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.launcher3.Flags;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherFiles;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.dagger.LauncherComponentProvider;
@@ -213,6 +215,38 @@ public class SettingsActivity extends FragmentActivity
 
         private @Nullable SafeCloseable mSettingCacheSafeCloseable;
 
+        /**
+         * Wires the Transition animations page: the staged choice drives the live preview, and
+         * Apply saves it while Cancel leaves the saved transition untouched.
+         */
+        private void setupTransitionPreview() {
+            TransitionPreviewPreference preview = findPreference("pref_transition_preview");
+            ListPreference staged = findPreference("pref_transition_staged");
+            Preference apply = findPreference("pref_transition_apply");
+            Preference cancel = findPreference("pref_transition_cancel");
+            if (preview == null || staged == null || apply == null || cancel == null) {
+                return;
+            }
+            String current = LauncherPrefs.get(requireContext())
+                    .get(LauncherPrefs.TRANSITION_EFFECT);
+            staged.setValue(current);
+            preview.setEffect(current);
+            staged.setOnPreferenceChangeListener((pref, newValue) -> {
+                preview.setEffect((String) newValue);
+                return true;
+            });
+            apply.setOnPreferenceClickListener(pref -> {
+                LauncherPrefs.get(requireContext()).put(
+                        LauncherPrefs.TRANSITION_EFFECT, staged.getValue());
+                requireActivity().onBackPressed();
+                return true;
+            });
+            cancel.setOnPreferenceClickListener(pref -> {
+                requireActivity().onBackPressed();
+                return true;
+            });
+        }
+
         protected boolean mDeveloperOptionsEnabled = false;
 
         private boolean mRestartOnResume = false;
@@ -251,6 +285,7 @@ public class SettingsActivity extends FragmentActivity
 
             getPreferenceManager().setSharedPreferencesName(LauncherFiles.SHARED_PREFERENCES_KEY);
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
+            setupTransitionPreview();
 
             PreferenceScreen screen = getPreferenceScreen();
             for (int i = screen.getPreferenceCount() - 1; i >= 0; i--) {

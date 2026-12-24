@@ -932,4 +932,6 @@
         <item>card</item>
         <item>tilt</item>
     </string-array>
+    <string name="transition_apply">Apply</string>
+    <string name="transition_cancel">Cancel</string>
 </resources>

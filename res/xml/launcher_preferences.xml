@@ -90,14 +90,33 @@
         android:key="pref_trust_apps"
         android:title="@string/trust_apps_manager_name" />
 
-    <ListPreference
-        android:key="pref_transition_effect"
-        android:title="@string/transition_animations_title"
-        android:entries="@array/transition_effect_entries"
-        android:entryValues="@array/transition_effect_values"
-        android:defaultValue="default"
-        android:persistent="true" />
+    <PreferenceScreen
+        android:key="pref_transition_animations"
+        android:persistent="false"
+        android:title="@string/transition_animations_title">
 
+        <com.android.launcher3.settings.TransitionPreviewPreference
+            android:key="pref_transition_preview"
+            android:layout="@layout/transition_preview"
+            android:persistent="false" />
+
+        <ListPreference
+            android:key="pref_transition_staged"
+            android:title="@string/transition_animations_title"
+            android:entries="@array/transition_effect_entries"
+            android:entryValues="@array/transition_effect_values"
+            android:persistent="false" />
+
+        <Preference
+            android:key="pref_transition_apply"
+            android:title="@string/transition_apply"
+            android:persistent="false" />
+
+        <Preference
+            android:key="pref_transition_cancel"
+            android:title="@string/transition_cancel"
+            android:persistent="false" />
+    </PreferenceScreen>
     <PreferenceScreen
         android:key="pref_recent_tasks_settings"
         android:persistent="false"
