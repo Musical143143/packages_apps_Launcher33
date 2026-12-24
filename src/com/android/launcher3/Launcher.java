@@ -1118,6 +1118,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     public void onStateSetEnd(LauncherState state) {
         super.onStateSetEnd(state);
         getAppWidgetHolder().setStateIsNormal(state == LauncherState.NORMAL);
+        updateHomeEditBar(state == EDIT_MODE);
         getWorkspace().setClipChildren(!state.hasFlag(FLAG_MULTI_PAGE));
 
         finishAutoCancelActionMode();
@@ -1244,6 +1245,23 @@ public class Launcher extends StatefulActivity<LauncherState>
 
         // Get the search/delete/uninstall bar
         mDropTargetBar = mDragLayer.findViewById(R.id.drop_target_bar);
+
+        // Glass edit bar shown in edit mode.
+        View editBar = mDragLayer.findViewById(R.id.home_edit_bar);
+        if (editBar != null) {
+            editBar.findViewById(R.id.home_edit_done)
+                    .setOnClickListener(v -> getStateManager().goToState(NORMAL));
+            editBar.findViewById(R.id.home_edit_widgets)
+                    .setOnClickListener(v -> WorkspaceLongPressOptions.openWidgetPicker(this));
+            editBar.findViewById(R.id.home_edit_wallpaper).setOnClickListener(
+                    v -> startActivity(new Intent(Intent.ACTION_SET_WALLPAPER)));
+            View.OnClickListener openHomeSettings = v -> startActivity(
+                    new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
+                            .setPackage(getPackageName())
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            editBar.findViewById(R.id.home_edit_layout).setOnClickListener(openHomeSettings);
+            editBar.findViewById(R.id.home_edit_home_settings).setOnClickListener(openHomeSettings);
+        }
 
         // Home-screen search pill: opens the app drawer and focuses its search box.
         View homeSearchPill = mDragLayer.findViewById(R.id.home_search_pill);
@@ -1492,6 +1510,14 @@ public class Launcher extends StatefulActivity<LauncherState>
             playUnlockAnimation();
         }
     };
+
+    /** Shows the glass edit bar (Done, Widgets, Wallpaper, Layout, Home settings) in edit mode. */
+    private void updateHomeEditBar(boolean show) {
+        View bar = mDragLayer == null ? null : mDragLayer.findViewById(R.id.home_edit_bar);
+        if (bar != null) {
+            bar.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+    }
 
     /**
      * Places the home-screen search pill a fixed gap above the top of the dock icons, measured
