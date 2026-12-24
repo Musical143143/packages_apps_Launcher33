@@ -118,6 +118,15 @@
         android:defaultValue="false"
         android:persistent="true" />
 
+        <ListPreference
+            android:key="pref_icon_pack"
+            android:title="@string/icon_pack_title"
+            android:summary="@string/icon_pack_summary"
+            android:entries="@array/icon_pack_placeholder"
+            android:entryValues="@array/icon_pack_placeholder"
+            android:defaultValue=""
+            android:persistent="true" />
+
     <PreferenceScreen
         android:key="pref_dynamic_island_settings"
         android:persistent="false"

@@ -52,6 +52,9 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
+
+import com.android.launcher3.LauncherAppState;
+import com.android.launcher3.icons.IconPackManager;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartFragmentCallback;
@@ -220,6 +223,36 @@ public class SettingsActivity extends FragmentActivity
          * Wires the Transition animations page: the staged choice drives the live preview, and
          * Apply saves it while Cancel leaves the saved transition untouched.
          */
+        /**
+         * Fills the icon pack list with the packs installed on this device. Choosing one reloads
+         * the model so the icons are rebuilt from that pack.
+         */
+        private void setupIconPackPicker() {
+            ListPreference picker = findPreference("pref_icon_pack");
+            if (picker == null) {
+                return;
+            }
+            java.util.List<IconPackManager.Pack> packs =
+                    IconPackManager.installedPacks(requireContext());
+            CharSequence[] entries = new CharSequence[packs.size() + 1];
+            CharSequence[] values = new CharSequence[packs.size() + 1];
+            entries[0] = getString(R.string.icon_pack_system);
+            values[0] = "";
+            for (int i = 0; i < packs.size(); i++) {
+                entries[i + 1] = packs.get(i).label;
+                values[i + 1] = packs.get(i).packageName;
+            }
+            picker.setEntries(entries);
+            picker.setEntryValues(values);
+            picker.setOnPreferenceChangeListener((pref, newValue) -> {
+                // Reload after the new value is saved, so the reload reads it.
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                        LauncherAppState.getInstance(requireContext()).getModel()
+                                .forceReload("ICON_PACK"));
+                return true;
+            });
+        }
+
         private void setupClockColorInput() {
             EditTextPreference hex = findPreference("pref_clock_hour_color_custom");
             if (hex == null) {
@@ -307,6 +340,7 @@ public class SettingsActivity extends FragmentActivity
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
             setupTransitionPreview();
             setupClockColorInput();
+            setupIconPackPicker();
 
             PreferenceScreen screen = getPreferenceScreen();
             for (int i = screen.getPreferenceCount() - 1; i >= 0; i--) {

@@ -293,6 +293,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val ISLAND_CUTOUT_FIT = backedUpItem("pref_island_cutout_fit", true)
         @JvmField val ISLAND_OFFSET_X = backedUpItem("pref_island_offset_x", "0")
         @JvmField val ISLAND_OFFSET_Y = backedUpItem("pref_island_offset_y", "0")
+        @JvmField val ICON_PACK = backedUpItem("pref_icon_pack", "")
         @JvmField val ISLAND_CORNER = backedUpItem("pref_island_corner", "default")
         @JvmField val ISLAND_APPEARANCE = backedUpItem("pref_island_appearance", "black")
         @JvmField val ISLAND_TIMER_MINUTES = backedUpItem("pref_island_timer_minutes", "5")

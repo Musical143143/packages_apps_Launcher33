@@ -16,12 +16,15 @@
 package com.android.launcher3.icons;
 
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.Log;
 
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.dagger.ApplicationContext;
@@ -72,6 +75,14 @@ public class LauncherIconProvider extends IconProvider {
         mSystemState = mSystemState.withTheme(
                 mThemeManager.getIconState().getThemeCode(),
                 mThemeManager.getIconState().isCircle());
+    }
+
+    /** Uses the chosen icon pack's drawable for an app when the pack has one. */
+    @Override
+    public Drawable getIcon(ActivityInfo info, int iconDpi) {
+        String pack = LauncherPrefs.get(mContext).get(LauncherPrefs.ICON_PACK);
+        Drawable packed = IconPackManager.getIcon(mContext, pack, info.getComponentName(), iconDpi);
+        return packed != null ? packed : super.getIcon(info, iconDpi);
     }
 
     private Map<String, ThemeData> getThemedIconMap() {

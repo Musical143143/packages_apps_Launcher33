@@ -982,6 +982,9 @@
     <string name="island_bluetooth_title">Bluetooth connections</string>
     <string name="island_size_title">Pill size</string>
     <string name="island_position_title">Position</string>
+    <string name="icon_pack_title">Icon pack</string>
+    <string name="icon_pack_summary">Use drawables from an installed icon pack</string>
+    <string name="icon_pack_system">System icons</string>
     <string name="island_cutout_fit_title">Align with camera cutout</string>
     <string name="island_cutout_fit_summary">Center the island on the camera hole and size it to cover it</string>
     <string name="island_offset_x_title">Horizontal fine-tune</string>
@@ -1058,6 +1061,9 @@
         <item>16</item>
         <item>20</item>
         <item>24</item>
+    </string-array>
+    <string-array name="icon_pack_placeholder">
+        <item></item>
     </string-array>
     <string-array name="island_position_entries">
         <item>Low</item>
