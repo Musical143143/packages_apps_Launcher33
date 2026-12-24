@@ -102,42 +102,38 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
-    val shrinkFolderDataSource =
-        PopupData(
-            iconResId = R.drawable.ic_expand_less,
-            labelResId = R.string.folder_popup_shrink,
-            category = PopupCategory.SYSTEM_SHORTCUT,
-            type = "shrink_folder",
-        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
-            AbstractFloatingView.closeAllOpenViews(activityContext)
-            (view as? FolderIcon)?.folder?.resize(1)
-        }
-
-    val enlargeFolderDataSource =
+    private fun folderSizeDataSource(size: Int, labelResId: Int) =
         PopupData(
             iconResId = R.drawable.ic_expand_arrows,
-            labelResId = R.string.folder_popup_enlarge,
+            labelResId = labelResId,
             category = PopupCategory.SYSTEM_SHORTCUT,
-            type = "enlarge_folder",
+            type = "folder_size_$size",
         ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
             AbstractFloatingView.closeAllOpenViews(activityContext)
-            (view as? FolderIcon)?.folder?.resize(2)
+            (view as? FolderIcon)?.folder?.resize(size)
         }
+
+    val folderSizeDataSources =
+        listOf(
+            folderSizeDataSource(1, R.string.folder_size_1x1),
+            folderSizeDataSource(2, R.string.folder_size_2x2),
+            folderSizeDataSource(3, R.string.folder_size_3x3),
+        )
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         return when (itemInfo.itemType) {
             ITEM_TYPE_FOLDER -> {
-                // Offer only the size change that makes sense from the current size.
-                val sizeAction =
-                    if (itemInfo.spanX > 1 || itemInfo.spanY > 1) shrinkFolderDataSource
-                    else enlargeFolderDataSource
-                listOf(
-                    openFolderDataSource,
-                    sizeAction,
-                    renameFolderDataSource,
-                    ungroupFolderDataSource,
-                    removeDataSource,
-                )
+                // Size row: every size except the folder's current one.
+                val currentSize = itemInfo.spanX
+                val sizeActions =
+                    folderSizeDataSources.filter { it.type != "folder_size_$currentSize" }
+                listOf(openFolderDataSource) +
+                    sizeActions +
+                    listOf(
+                        renameFolderDataSource,
+                        ungroupFolderDataSource,
+                        removeDataSource,
+                    )
             }
             ITEM_TYPE_APP_GROUP,
             ITEM_TYPE_APPWIDGET,
