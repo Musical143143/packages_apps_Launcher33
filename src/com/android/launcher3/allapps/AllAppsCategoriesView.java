@@ -16,7 +16,6 @@
 package com.android.launcher3.allapps;
 
 import android.animation.TimeInterpolator;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Process;
@@ -26,6 +25,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -33,7 +33,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
@@ -50,27 +49,37 @@ import java.util.Map;
 
 /**
  * The "Categories" page of the app drawer. Shows a "Recently installed" card followed by one
- * folder-style tile per category. Tapping a tile opens that category's apps over this page;
- * tapping the empty area of that page closes it again.
+ * folder-style tile per category. Tapping a tile opens that category's apps over this page:
+ * the apps fly out of the tile and the page behind fades. Tapping the empty area of the
+ * category page closes it, and the apps fly back into the tile.
  */
 public class AllAppsCategoriesView extends FrameLayout {
 
     private static final int RECENT_MAX = 4;
     private static final int TILE_MINI_ICONS = 4;
 
-    // Motion: a fast-start, slow-end curve for opening and a quicker accelerating curve for
-    // closing, so the page leaves promptly without snapping.
+    // Motion, timed to match the system folder open/close: apps travel out of or back into the
+    // tile, the home content fades out or back in, and the title follows a beat behind.
     private static final TimeInterpolator EMPHASIZED_DECELERATE =
             new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
     private static final TimeInterpolator EMPHASIZED_ACCELERATE =
             new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
-    private static final long OPEN_DURATION_MS = 340;
-    private static final long CLOSE_DURATION_MS = 220;
-    private static final long ICON_DURATION_MS = 280;
-    private static final long ICON_STAGGER_MS = 22;
+    private static final long OPEN_PAGE_MS = 180;
+    private static final long OPEN_ICON_MS = 380;
+    private static final long OPEN_ICON_STAGGER_MS = 16;
+    private static final long OPEN_TITLE_DELAY_MS = 90;
+    private static final long OPEN_TITLE_MS = 240;
+    private static final long CLOSE_ICON_MS = 240;
+    private static final long CLOSE_ICON_STAGGER_MS = 6;
+    private static final long CLOSE_TITLE_MS = 120;
+    private static final long CLOSE_PAGE_DELAY_MS = 60;
+    private static final long CLOSE_PAGE_MS = 200;
+    private static final long CONTENT_DIM_MS = 200;
+    private static final long CONTENT_RESTORE_DELAY_MS = 120;
+    private static final long CONTENT_RESTORE_MS = 260;
     private static final long PRESS_DURATION_MS = 120;
-    private static final float OPEN_START_SCALE = 0.90f;
-    private static final float CLOSE_END_SCALE = 0.94f;
+    private static final float ICON_START_SCALE = 0.35f;
+    private static final float CONTENT_DIM_ALPHA = 0f;
     private static final float PRESS_SCALE = 0.96f;
 
     private final ActivityContext mActivityContext;
@@ -83,6 +92,8 @@ public class AllAppsCategoriesView extends FrameLayout {
 
     private AppInfo[] mPersonalApps = AppInfo.EMPTY_ARRAY;
     private AppCategory mOpenCategory;
+    // The tile the category was opened from. The apps fly to and from it.
+    private View mOrigin;
     private boolean mDetailClosing;
 
     public AllAppsCategoriesView(Context context, AttributeSet attrs) {
@@ -145,7 +156,7 @@ public class AllAppsCategoriesView extends FrameLayout {
     }
 
     /**
-     * Opens the apps of one category over this page. The page grows out of {@code origin}, the
+     * Opens the apps of one category over this page. The apps fly out of {@code origin}, the
      * tile that was tapped, when it is given.
      */
     public void showCategory(AppCategory category, @Nullable View origin) {
@@ -155,31 +166,27 @@ public class AllAppsCategoriesView extends FrameLayout {
         }
         mOpenCategory = category;
         mDetailClosing = false;
+        mOrigin = origin;
         renderCategoryPage(category);
 
         // Cancel any close or open still running so the new one starts from a clean state.
         mDetail.animate().cancel();
-        mDetailGrid.setAlpha(1f);
+        mContent.animate().cancel();
         mDetail.setVisibility(VISIBLE);
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            resetDetailMotion();
-            return;
-        }
-
-        setDetailPivot(origin);
         mDetail.setAlpha(0f);
-        mDetail.setScaleX(OPEN_START_SCALE);
-        mDetail.setScaleY(OPEN_START_SCALE);
         mDetail.setLayerType(LAYER_TYPE_HARDWARE, null);
         mDetail.animate()
                 .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(OPEN_DURATION_MS)
+                .setDuration(OPEN_PAGE_MS)
                 .setInterpolator(EMPHASIZED_DECELERATE)
                 .withEndAction(() -> mDetail.setLayerType(LAYER_TYPE_NONE, null))
                 .start();
-        animateDetailContents();
+        mContent.animate()
+                .alpha(CONTENT_DIM_ALPHA)
+                .setDuration(CONTENT_DIM_MS)
+                .setInterpolator(EMPHASIZED_DECELERATE)
+                .start();
+        animateIconsOut();
     }
 
     /** Closes the open category page. Returns true if one was open. */
@@ -189,84 +196,152 @@ public class AllAppsCategoriesView extends FrameLayout {
         }
         mOpenCategory = null;
         mDetail.animate().cancel();
-        if (!ValueAnimator.areAnimatorsEnabled() || mDetail.getVisibility() != VISIBLE) {
+        mContent.animate().cancel();
+        if (mDetail.getVisibility() != VISIBLE) {
             mDetail.setVisibility(GONE);
-            resetDetailMotion();
+            resetMotion();
             return true;
         }
 
         mDetailClosing = true;
         mDetail.setLayerType(LAYER_TYPE_HARDWARE, null);
+        animateIconsBack();
+        mDetailTitle.animate()
+                .alpha(0f)
+                .setDuration(CLOSE_TITLE_MS)
+                .setInterpolator(EMPHASIZED_ACCELERATE)
+                .start();
         mDetail.animate()
                 .alpha(0f)
-                .scaleX(CLOSE_END_SCALE)
-                .scaleY(CLOSE_END_SCALE)
-                .setDuration(CLOSE_DURATION_MS)
+                .setStartDelay(CLOSE_PAGE_DELAY_MS)
+                .setDuration(CLOSE_PAGE_MS)
                 .setInterpolator(EMPHASIZED_ACCELERATE)
                 .withEndAction(() -> {
                     mDetail.setVisibility(GONE);
                     mDetail.setLayerType(LAYER_TYPE_NONE, null);
-                    resetDetailMotion();
+                    resetMotion();
                     mDetailClosing = false;
                 })
+                .start();
+        mContent.animate()
+                .alpha(1f)
+                .setStartDelay(CONTENT_RESTORE_DELAY_MS)
+                .setDuration(CONTENT_RESTORE_MS)
+                .setInterpolator(EMPHASIZED_DECELERATE)
                 .start();
         return true;
     }
 
-    /** Pivots the page on the tapped tile, or on the centre if no tile is known. */
-    private void setDetailPivot(@Nullable View origin) {
-        if (origin == null || origin.getWidth() == 0) {
-            mDetail.setPivotX(getWidth() / 2f);
-            mDetail.setPivotY(getHeight() / 2f);
-            return;
-        }
-        int[] originXY = new int[2];
-        int[] rootXY = new int[2];
-        origin.getLocationOnScreen(originXY);
-        getLocationOnScreen(rootXY);
-        mDetail.setPivotX(originXY[0] - rootXY[0] + origin.getWidth() / 2f);
-        mDetail.setPivotY(originXY[1] - rootXY[1] + origin.getHeight() / 2f);
-    }
-
-    /** Title and icons rise in one after another, so the page feels assembled, not dropped. */
-    private void animateDetailContents() {
+    /**
+     * Once the page is laid out, moves every app from the tile's position into its grid slot,
+     * scaling up and fading in. The title follows slightly later.
+     */
+    private void animateIconsOut() {
         mDetailTitle.animate().cancel();
         mDetailTitle.setAlpha(0f);
-        mDetailTitle.setTranslationY(dp(-8));
-        mDetailTitle.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay(40)
-                .setDuration(ICON_DURATION_MS)
-                .setInterpolator(EMPHASIZED_DECELERATE)
-                .start();
+        mDetailTitle.setTranslationX(dp(-16));
+        mDetailGrid.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                ViewTreeObserver observer = mDetailGrid.getViewTreeObserver();
+                if (observer.isAlive()) {
+                    observer.removeOnPreDrawListener(this);
+                }
+                for (int i = 0; i < mDetailGrid.getChildCount(); i++) {
+                    View icon = mDetailGrid.getChildAt(i);
+                    icon.animate().cancel();
+                    icon.setTranslationX(0f);
+                    icon.setTranslationY(0f);
+                    float[] from = offsetToOrigin(icon);
+                    icon.setTranslationX(from[0]);
+                    icon.setTranslationY(from[1]);
+                    icon.setScaleX(ICON_START_SCALE);
+                    icon.setScaleY(ICON_START_SCALE);
+                    icon.setAlpha(0f);
+                    icon.animate()
+                            .translationX(0f)
+                            .translationY(0f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .alpha(1f)
+                            .setStartDelay(i * OPEN_ICON_STAGGER_MS)
+                            .setDuration(OPEN_ICON_MS)
+                            .setInterpolator(EMPHASIZED_DECELERATE)
+                            .start();
+                }
+                mDetailTitle.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setStartDelay(OPEN_TITLE_DELAY_MS)
+                        .setDuration(OPEN_TITLE_MS)
+                        .setInterpolator(EMPHASIZED_DECELERATE)
+                        .start();
+                return true;
+            }
+        });
+        mDetailGrid.invalidate();
+    }
+
+    /** Sends every app back into the tile it came from, shrinking and fading as it goes. */
+    private void animateIconsBack() {
         for (int i = 0; i < mDetailGrid.getChildCount(); i++) {
             View icon = mDetailGrid.getChildAt(i);
             icon.animate().cancel();
-            icon.setAlpha(0f);
-            icon.setTranslationY(dp(14));
+            // Translation is relative, so add the travel to wherever the icon is right now.
+            float[] delta = offsetToOrigin(icon);
             icon.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setStartDelay(60 + Math.min(i, 12) * ICON_STAGGER_MS)
-                    .setDuration(ICON_DURATION_MS)
-                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .translationX(icon.getTranslationX() + delta[0])
+                    .translationY(icon.getTranslationY() + delta[1])
+                    .scaleX(ICON_START_SCALE)
+                    .scaleY(ICON_START_SCALE)
+                    .alpha(0f)
+                    .setStartDelay(i * CLOSE_ICON_STAGGER_MS)
+                    .setDuration(CLOSE_ICON_MS)
+                    .setInterpolator(EMPHASIZED_ACCELERATE)
                     .start();
         }
     }
 
+    /**
+     * Returns how far {@code icon} must move to sit on the centre of the origin tile, or on the
+     * centre of the grid when no tile is known.
+     */
+    private float[] offsetToOrigin(View icon) {
+        int[] iconXY = new int[2];
+        icon.getLocationOnScreen(iconXY);
+        float iconCx = iconXY[0] + icon.getWidth() / 2f;
+        float iconCy = iconXY[1] + icon.getHeight() / 2f;
+
+        float targetCx;
+        float targetCy;
+        if (mOrigin != null && mOrigin.getWidth() > 0) {
+            int[] originXY = new int[2];
+            mOrigin.getLocationOnScreen(originXY);
+            targetCx = originXY[0] + mOrigin.getWidth() / 2f;
+            targetCy = originXY[1] + mOrigin.getHeight() / 2f;
+        } else {
+            int[] gridXY = new int[2];
+            mDetailGrid.getLocationOnScreen(gridXY);
+            targetCx = gridXY[0] + mDetailGrid.getWidth() / 2f;
+            targetCy = gridXY[1] + mDetailGrid.getHeight() / 2f;
+        }
+        return new float[] {targetCx - iconCx, targetCy - iconCy};
+    }
+
     /** Puts the page and its contents back to rest, ready for the next open. */
-    private void resetDetailMotion() {
+    private void resetMotion() {
         mDetail.setAlpha(1f);
-        mDetail.setScaleX(1f);
-        mDetail.setScaleY(1f);
+        mContent.setAlpha(1f);
         mDetailTitle.animate().cancel();
         mDetailTitle.setAlpha(1f);
-        mDetailTitle.setTranslationY(0f);
+        mDetailTitle.setTranslationX(0f);
         for (int i = 0; i < mDetailGrid.getChildCount(); i++) {
             View icon = mDetailGrid.getChildAt(i);
             icon.animate().cancel();
             icon.setAlpha(1f);
+            icon.setScaleX(1f);
+            icon.setScaleY(1f);
+            icon.setTranslationX(0f);
             icon.setTranslationY(0f);
         }
     }
