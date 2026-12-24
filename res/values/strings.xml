@@ -983,6 +983,12 @@
     <string name="island_size_title">Pill size</string>
     <string name="island_position_title">Position</string>
     <string name="icon_pack_title">Icon pack</string>
+    <string name="smartspace_events_title">Smartspace events</string>
+    <string name="smartspace_events_summary">Choose what the events smartspace card shows</string>
+    <string name="smartspace_event_date">Date</string>
+    <string name="smartspace_event_alarm">Next alarm</string>
+    <string name="smartspace_event_battery">Battery level</string>
+    <string name="smartspace_event_day_progress">Day progress</string>
     <string name="compact_search_hint">Search apps, contacts, settings</string>
     <string name="compact_search_all_apps">Open all apps</string>
     <string name="icon_pack_summary">Use drawables from an installed icon pack</string>

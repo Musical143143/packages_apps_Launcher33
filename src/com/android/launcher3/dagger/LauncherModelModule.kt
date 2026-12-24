@@ -31,6 +31,7 @@ import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.qsb.OseCustomWidget
 import com.android.launcher3.widget.custom.ClockCustomWidget
 import com.android.launcher3.widget.custom.SmartSpaceCustomWidget
+import com.android.launcher3.widget.custom.SmartSpaceEventsCustomWidget
 import com.android.launcher3.widget.custom.CustomWidget
 import com.android.launcher3.widget.custom.CustomWidgetManager.NAMED_CUSTOM_WIDGETS
 import dagger.Binds
@@ -73,6 +74,11 @@ abstract class LauncherModelModule {
     @Binds
     @IntoSet
     abstract fun bindSmartSpaceCustomWidget(impl: SmartSpaceCustomWidget): CustomWidget
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindSmartSpaceEventsCustomWidget(impl: SmartSpaceEventsCustomWidget): CustomWidget
 
     companion object {
 

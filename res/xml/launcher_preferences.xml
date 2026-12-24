@@ -128,6 +128,33 @@
             android:persistent="true" />
 
     <PreferenceScreen
+        android:key="pref_smartspace_events"
+        android:title="@string/smartspace_events_title"
+        android:summary="@string/smartspace_events_summary"
+        android:persistent="false">
+        <SwitchPreferenceCompat
+            android:key="pref_smartspace_date"
+            android:title="@string/smartspace_event_date"
+            android:defaultValue="true"
+            android:persistent="true" />
+        <SwitchPreferenceCompat
+            android:key="pref_smartspace_alarm"
+            android:title="@string/smartspace_event_alarm"
+            android:defaultValue="true"
+            android:persistent="true" />
+        <SwitchPreferenceCompat
+            android:key="pref_smartspace_battery"
+            android:title="@string/smartspace_event_battery"
+            android:defaultValue="false"
+            android:persistent="true" />
+        <SwitchPreferenceCompat
+            android:key="pref_smartspace_day_progress"
+            android:title="@string/smartspace_event_day_progress"
+            android:defaultValue="false"
+            android:persistent="true" />
+    </PreferenceScreen>
+
+    <PreferenceScreen
         android:key="pref_dynamic_island_settings"
         android:persistent="false"
         android:title="@string/island_settings_title">
