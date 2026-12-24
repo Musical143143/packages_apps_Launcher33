@@ -15,189 +15,614 @@
  */
 package com.android.launcher3.island;
 
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+
 import android.animation.LayoutTransition;
+import android.animation.ValueAnimator;
 import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.AlarmClock;
 import android.text.format.DateFormat;
 import android.util.Log;
+import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.TextView;
 
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Drives the home-screen "dynamic island" pill: shows the time, and expands on tap to reveal the
- * date and next alarm. Refreshes at each minute boundary while started.
+ * Drives the home-screen dynamic island. It has three modes: compact (time or the current
+ * activity), expanded (details, swipe between activities, swipe up to dismiss), and controls
+ * (after a long press). Tap outside the island collapses it, and it also collapses after the
+ * configured timeout.
+ *
+ * Activities are event-driven and need no extra permissions: charging state and full-charge
+ * events from the battery broadcast, clipboard copies from the clipboard manager, and the next
+ * alarm from AlarmManager.
  */
-public final class DynamicIslandController implements View.OnClickListener {
+public final class DynamicIslandController {
+
+    private enum Mode { COMPACT, EXPANDED, CONTROLS }
+
+    private static final String KEY_CLIPBOARD = "clipboard";
+    private static final String KEY_FULL_CHARGE = "full_charge";
+    private static final String KEY_CHARGING = "charging";
+    private static final String KEY_ALARM = "alarm";
+    private static final long CLIPBOARD_SHOW_MS = 4000L;
+    private static final long FULL_CHARGE_SHOW_MS = 5000L;
+    private static final long BASE_TRANSITION_MS = 380L;
 
     private final View mRoot;
     private final TextView mTime;
     private final TextView mDetail;
-    private final TextView mBattery;
-    private boolean mBatteryReceiverRegistered;
-    private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            refresh();
-        }
-    };
+    private final TextView mExtra;
+    private final View mControls;
+    private final GradientDrawable mBackground;
+    private final GestureDetector mGestures;
+    private final LayoutTransition mLayoutTransition = new LayoutTransition();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final float mCompactRadius;
+    private final float mExpandedRadius;
+    private final float mDensity;
+    private final int mMinFlingVelocity;
+    private final Map<String, Long> mTransientUntil = new HashMap<>();
+
+    private Mode mMode = Mode.COMPACT;
+    private int mActiveIndex;
+    private List<Item> mLastItems = new ArrayList<>();
+    private View mScrim;
+    private ValueAnimator mRadiusAnim;
+    private float mCurrentRadius;
+    private boolean mRunning;
+
+    private int mBatteryPercent = -1;
+    private int mLastBatteryStatus = -1;
+    private boolean mCharging;
+    private boolean mFull;
+
+    private ClipboardManager mClipboard;
+    private boolean mClipboardRegistered;
+    private boolean mBatteryRegistered;
+
     private final Runnable mMinuteTick = new Runnable() {
         @Override
         public void run() {
             refresh();
-            scheduleNextMinute();
+            if (mRunning) {
+                scheduleNextMinute();
+            }
         }
     };
-    private boolean mExpanded;
+    private final Runnable mRefreshTransient = this::refresh;
+    private final Runnable mAutoCollapse = this::collapse;
+
+    private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            handleBattery(intent);
+            refresh();
+        }
+    };
+
+    private final ClipboardManager.OnPrimaryClipChangedListener mClipListener = () -> {
+        mTransientUntil.put(KEY_CLIPBOARD, System.currentTimeMillis() + CLIPBOARD_SHOW_MS);
+        mHandler.removeCallbacks(mRefreshTransient);
+        mHandler.postDelayed(mRefreshTransient, CLIPBOARD_SHOW_MS + 50L);
+        refresh();
+    };
 
     public DynamicIslandController(View root) {
         mRoot = root;
+        Context context = root.getContext();
+        mDensity = context.getResources().getDisplayMetrics().density;
+        mCompactRadius = 16f * mDensity;
+        mExpandedRadius = 24f * mDensity;
+        mCurrentRadius = mCompactRadius;
+        mMinFlingVelocity = ViewConfiguration.get(context).getScaledMinimumFlingVelocity();
+
         mTime = root.findViewById(R.id.dynamic_island_time);
         mDetail = root.findViewById(R.id.dynamic_island_detail);
-        mBattery = root.findViewById(R.id.dynamic_island_battery);
-        // Animate the expand/collapse so the pill grows smoothly instead of snapping.
-        if (root instanceof android.view.ViewGroup) {
-            ((android.view.ViewGroup) root).setLayoutTransition(new LayoutTransition());
+        mExtra = root.findViewById(R.id.dynamic_island_extra);
+        mControls = root.findViewById(R.id.dynamic_island_controls);
+        root.findViewById(R.id.dynamic_island_btn_alarms).setOnClickListener(v -> {
+            openAlarms(context);
+            collapse();
+        });
+        root.findViewById(R.id.dynamic_island_btn_settings).setOnClickListener(v -> {
+            openIslandSettings(context);
+            collapse();
+        });
+
+        mBackground = (GradientDrawable) root.getBackground().mutate();
+        mBackground.setCornerRadius(mCompactRadius);
+
+        if (root instanceof ViewGroup) {
+            ((ViewGroup) root).setLayoutTransition(mLayoutTransition);
         }
-        root.setOnClickListener(this);
-        // Long-press opens the clock app's alarm list, so the island works as a shortcut too.
-        root.setOnLongClickListener(v -> {
-            openAlarms(v.getContext());
+
+        mGestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                onIslandTap();
+                return true;
+            }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                onIslandLongPress();
+            }
+
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                return onIslandFling(vx, vy);
+            }
+        });
+        // The island consumes its own touches only, so launcher gestures outside it still work.
+        root.setOnTouchListener((v, e) -> {
+            mGestures.onTouchEvent(e);
             return true;
         });
     }
 
-    /** Shows the island and keeps it updated each minute. */
+    /** Shows the island, registers event sources and starts minute updates. */
     public void start() {
         mRoot.setVisibility(View.VISIBLE);
-        registerBatteryReceiver();
+        if (mRunning) {
+            refresh();
+            return;
+        }
+        mRunning = true;
+        registerListeners();
+        handleBattery(readStickyBattery());
         refresh();
-        mHandler.removeCallbacks(mMinuteTick);
         scheduleNextMinute();
     }
 
-    /** Stops minute and battery updates while Launcher is paused. */
+    /** Stops updates and collapses while Launcher is paused. */
     public void pause() {
+        mRunning = false;
         mHandler.removeCallbacks(mMinuteTick);
-        unregisterBatteryReceiver();
+        mHandler.removeCallbacks(mAutoCollapse);
+        mHandler.removeCallbacks(mRefreshTransient);
+        unregisterListeners();
+        removeScrim();
+        mMode = Mode.COMPACT;
+        applyCorners(mCompactRadius);
     }
 
-    /** Hides the island and stops updates. */
+    /** Hides the island and stops all updates. */
     public void stop() {
         pause();
         mRoot.setVisibility(View.GONE);
     }
 
-    private void registerBatteryReceiver() {
-        if (mBatteryReceiverRegistered) {
+    // ---- Gestures and modes -------------------------------------------------------------
+
+    private void onIslandTap() {
+        if (!mRunning) {
             return;
         }
-        // Battery state needs no permission; the receiver only fires on changes.
-        mRoot.getContext().registerReceiver(mBatteryReceiver,
-                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        mBatteryReceiverRegistered = true;
+        if (mMode == Mode.COMPACT) {
+            setMode(Mode.EXPANDED);
+        } else {
+            scheduleAutoCollapse();
+        }
     }
 
-    private void unregisterBatteryReceiver() {
-        if (!mBatteryReceiverRegistered) {
+    private void onIslandLongPress() {
+        if (!mRunning) {
             return;
         }
-        try {
-            mRoot.getContext().unregisterReceiver(mBatteryReceiver);
-        } catch (IllegalArgumentException e) {
-            // Already unregistered.
+        setMode(mMode == Mode.CONTROLS ? Mode.EXPANDED : Mode.CONTROLS);
+    }
+
+    private boolean onIslandFling(float vx, float vy) {
+        if (!mRunning || mMode == Mode.COMPACT) {
+            return false;
         }
-        mBatteryReceiverRegistered = false;
+        float ax = Math.abs(vx);
+        float ay = Math.abs(vy);
+        scheduleAutoCollapse();
+        if (ax > ay && ax > mMinFlingVelocity && mLastItems.size() > 1) {
+            int dir = vx < 0 ? 1 : -1;
+            int n = mLastItems.size();
+            mActiveIndex = ((mActiveIndex + dir) % n + n) % n;
+            animateContentSwap(-dir * 24f * mDensity, 0f);
+            return true;
+        }
+        if (ay > ax && vy < -mMinFlingVelocity) {
+            dismissActive();
+            return true;
+        }
+        return false;
     }
 
-    @Override
-    public void onClick(View v) {
-        mExpanded = !mExpanded;
-        applyExpanded();
-    }
-
-    private void applyExpanded() {
-        mDetail.setVisibility(mExpanded ? View.VISIBLE : View.GONE);
-        mBattery.setVisibility(mExpanded ? View.VISIBLE : View.GONE);
+    private void setMode(Mode mode) {
+        if (mode == mMode) {
+            return;
+        }
+        boolean leavingCompact = mMode == Mode.COMPACT;
+        mMode = mode;
+        if (mode == Mode.COMPACT) {
+            mHandler.removeCallbacks(mAutoCollapse);
+            removeScrim();
+            animateCorners(mCompactRadius);
+        } else {
+            if (mScrim == null) {
+                addScrim();
+            }
+            if (leavingCompact) {
+                animateCorners(mExpandedRadius);
+                scheduleAutoCollapse();
+            }
+            if (prefs().get(LauncherPrefs.ISLAND_VIBRATE)) {
+                mRoot.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            }
+        }
         refresh();
     }
 
-    private static void openAlarms(Context context) {
-        try {
-            context.startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (android.content.ActivityNotFoundException e) {
-            Log.w("DynamicIsland", "No clock app to show alarms", e);
+    private void collapse() {
+        setMode(Mode.COMPACT);
+    }
+
+    private void scheduleAutoCollapse() {
+        mHandler.removeCallbacks(mAutoCollapse);
+        if (mMode == Mode.COMPACT) {
+            return;
+        }
+        int seconds = parseSeconds(prefs().get(LauncherPrefs.ISLAND_AUTO_COLLAPSE));
+        if (seconds > 0) {
+            mHandler.postDelayed(mAutoCollapse, seconds * 1000L);
         }
     }
 
-    /** Reads the current battery level and charging state without a permission. */
-    private String batteryText() {
-        Context context = mRoot.getContext();
-        Intent status = context.registerReceiver(null,
-                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (status == null) {
-            return "";
+    private void dismissActive() {
+        if (mActiveIndex >= mLastItems.size()) {
+            return;
         }
-        int level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-        if (level < 0 || scale <= 0) {
-            return "";
+        Item active = mLastItems.get(mActiveIndex);
+        if (!active.dismissible) {
+            return;
         }
-        int percent = Math.round(level * 100f / scale);
-        int plugged = status.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-        boolean charging = plugged == BatteryManager.BATTERY_STATUS_CHARGING
-                || plugged == BatteryManager.BATTERY_STATUS_FULL;
-        return context.getString(charging ? R.string.dynamic_island_battery_charging
-                : R.string.dynamic_island_battery_on, percent);
+        mTransientUntil.put(active.key, 0L);
+        if (prefs().get(LauncherPrefs.ISLAND_VIBRATE)) {
+            mRoot.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        }
+        animateContentSwap(0f, -24f * mDensity);
     }
 
-    private void refresh() {
-        Date now = new Date();
-        Locale locale = Locale.getDefault();
-        boolean is24 = DateFormat.is24HourFormat(mRoot.getContext());
-        mTime.setText(new SimpleDateFormat(is24 ? "HH:mm" : "h:mm", locale).format(now));
-        if (mExpanded) {
-            String alarm = nextAlarmText(locale, is24);
-            mDetail.setText(new SimpleDateFormat("EEE, d MMM", locale).format(now)
-                    + " · " + alarm);
-            mBattery.setText(batteryText());
+    /** Fades the detail line out, changes the content, then fades it back in from the side. */
+    private void animateContentSwap(float dx, float dy) {
+        mDetail.animate().cancel();
+        mDetail.animate()
+                .alpha(0f)
+                .translationX(dx)
+                .translationY(dy)
+                .setDuration(duration(120L))
+                .withEndAction(() -> {
+                    refresh();
+                    mDetail.setTranslationX(-dx);
+                    mDetail.setTranslationY(-dy);
+                    mDetail.animate()
+                            .alpha(1f)
+                            .translationX(0f)
+                            .translationY(0f)
+                            .setDuration(duration(220L))
+                            .setInterpolator(new DecelerateInterpolator())
+                            .start();
+                })
+                .start();
+    }
+
+    // ---- Animation ----------------------------------------------------------------------
+
+    private void animateCorners(float target) {
+        if (mRadiusAnim != null) {
+            mRadiusAnim.cancel();
+        }
+        mRadiusAnim = ValueAnimator.ofFloat(mCurrentRadius, target);
+        mRadiusAnim.setDuration(duration(BASE_TRANSITION_MS));
+        mRadiusAnim.setInterpolator(new OvershootInterpolator(0.6f));
+        mRadiusAnim.addUpdateListener(a -> applyCorners((float) a.getAnimatedValue()));
+        mRadiusAnim.start();
+    }
+
+    private void applyCorners(float radius) {
+        mCurrentRadius = radius;
+        mBackground.setCornerRadius(radius);
+    }
+
+    private void applySpeed() {
+        long d = duration(BASE_TRANSITION_MS);
+        mLayoutTransition.setDuration(LayoutTransition.CHANGING, d);
+        mLayoutTransition.setDuration(LayoutTransition.APPEARING, d);
+        mLayoutTransition.setDuration(LayoutTransition.DISAPPEARING, d);
+    }
+
+    private long duration(long base) {
+        switch (prefs().get(LauncherPrefs.ISLAND_ANIMATION_SPEED)) {
+            case "slow":
+                return Math.round(base * 1.6f);
+            case "fast":
+                return Math.round(base * 0.6f);
+            default:
+                return base;
         }
     }
 
-    private String nextAlarmText(Locale locale, boolean is24) {
-        AlarmManager.AlarmClockInfo next = null;
-        try {
-            AlarmManager am = mRoot.getContext().getSystemService(AlarmManager.class);
-            if (am != null) {
-                next = am.getNextAlarmClock();
+    private void addScrim() {
+        ViewGroup parent = (ViewGroup) mRoot.getParent();
+        if (parent == null) {
+            return;
+        }
+        mScrim = new View(mRoot.getContext());
+        mScrim.setOnClickListener(v -> collapse());
+        // Insert below the island so the island stays on top while the scrim catches outside taps.
+        parent.addView(mScrim, parent.indexOfChild(mRoot),
+                new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+    }
+
+    private void removeScrim() {
+        if (mScrim != null) {
+            if (mScrim.getParent() instanceof ViewGroup) {
+                ((ViewGroup) mScrim.getParent()).removeView(mScrim);
             }
-        } catch (SecurityException e) {
-            // Alarm info is optional; fall through to the "no alarm" label.
+            mScrim = null;
         }
-        if (next == null) {
-            return mRoot.getContext().getString(R.string.dynamic_island_no_alarm);
-        }
-        String pattern = is24 ? "EEE HH:mm" : "EEE h:mm a";
-        return mRoot.getContext().getString(R.string.dynamic_island_next_alarm,
-                new SimpleDateFormat(pattern, locale).format(new Date(next.getTriggerTime())));
     }
+
+    // ---- Content ------------------------------------------------------------------------
 
     private void scheduleNextMinute() {
         long delay = 60_000L - (System.currentTimeMillis() % 60_000L) + 50L;
         mHandler.postDelayed(mMinuteTick, delay);
+    }
+
+    private void refresh() {
+        if (!mRunning) {
+            return;
+        }
+        applySpeed();
+        Context context = mRoot.getContext();
+        Locale locale = Locale.getDefault();
+        boolean is24 = DateFormat.is24HourFormat(context);
+        Date now = new Date();
+
+        List<Item> items = buildActivities(context, is24, locale, now);
+        mLastItems = items;
+        if (mActiveIndex >= items.size()) {
+            mActiveIndex = 0;
+        }
+        Item active = items.isEmpty() ? null : items.get(mActiveIndex);
+
+        String time = new SimpleDateFormat(is24 ? "HH:mm" : "h:mm", locale).format(now);
+        if (mMode == Mode.COMPACT && active != null) {
+            mTime.setText(active.compact);
+        } else {
+            mTime.setText(time);
+        }
+
+        if (active != null) {
+            mDetail.setText(active.expanded);
+        } else {
+            mDetail.setText(new SimpleDateFormat("EEE, d MMM", locale).format(now)
+                    + " · " + nextAlarmText(context, is24, locale));
+        }
+        mExtra.setText(batteryText(context));
+
+        boolean expanded = mMode != Mode.COMPACT;
+        mDetail.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        mExtra.setVisibility(expanded && mExtra.getText().length() > 0
+                ? View.VISIBLE : View.GONE);
+        mControls.setVisibility(mMode == Mode.CONTROLS ? View.VISIBLE : View.GONE);
+    }
+
+    /** Builds the activities to show, highest priority first, from the enabled sources. */
+    private List<Item> buildActivities(Context context, boolean is24, Locale locale, Date now) {
+        List<Item> out = new ArrayList<>();
+        long nowMs = now.getTime();
+        LauncherPrefs prefs = prefs();
+
+        if (prefs.get(LauncherPrefs.ISLAND_CLIPBOARD)
+                && isTransientActive(KEY_CLIPBOARD, nowMs)) {
+            out.add(new Item(KEY_CLIPBOARD, 3,
+                    context.getString(R.string.island_activity_clipboard_short),
+                    context.getString(R.string.island_activity_clipboard), true));
+        }
+        if (prefs.get(LauncherPrefs.ISLAND_CHARGING)) {
+            if (isTransientActive(KEY_FULL_CHARGE, nowMs)) {
+                out.add(new Item(KEY_FULL_CHARGE, 3,
+                        context.getString(R.string.island_activity_full_short),
+                        context.getString(R.string.island_activity_full), true));
+            } else if (mCharging && !mFull && mBatteryPercent >= 0) {
+                String pct = context.getString(R.string.island_activity_charging,
+                        mBatteryPercent);
+                out.add(new Item(KEY_CHARGING, 2, pct, pct, false));
+            }
+        }
+        if (prefs.get(LauncherPrefs.ISLAND_ALARM)) {
+            long alarm = nextAlarmTriggerMs();
+            if (alarm > 0) {
+                String time = new SimpleDateFormat(is24 ? "EEE HH:mm" : "EEE h:mm a", locale)
+                        .format(new Date(alarm));
+                out.add(new Item(KEY_ALARM, 1,
+                        context.getString(R.string.island_activity_alarm_short, time),
+                        context.getString(R.string.dynamic_island_next_alarm, time), false));
+            }
+        }
+        Collections.sort(out, (a, b) -> b.priority - a.priority);
+        return out;
+    }
+
+    private boolean isTransientActive(String key, long nowMs) {
+        Long until = mTransientUntil.get(key);
+        return until != null && until > nowMs;
+    }
+
+    private long nextAlarmTriggerMs() {
+        try {
+            AlarmManager am = mRoot.getContext().getSystemService(AlarmManager.class);
+            AlarmManager.AlarmClockInfo next = am == null ? null : am.getNextAlarmClock();
+            return next == null ? -1L : next.getTriggerTime();
+        } catch (SecurityException e) {
+            return -1L;
+        }
+    }
+
+    private String nextAlarmText(Context context, boolean is24, Locale locale) {
+        long trigger = nextAlarmTriggerMs();
+        if (trigger <= 0) {
+            return context.getString(R.string.dynamic_island_no_alarm);
+        }
+        String pattern = is24 ? "EEE HH:mm" : "EEE h:mm a";
+        return context.getString(R.string.dynamic_island_next_alarm,
+                new SimpleDateFormat(pattern, locale).format(new Date(trigger)));
+    }
+
+    private String batteryText(Context context) {
+        if (mBatteryPercent < 0) {
+            return "";
+        }
+        return context.getString(mCharging ? R.string.dynamic_island_battery_charging
+                : R.string.dynamic_island_battery_on, mBatteryPercent);
+    }
+
+    // ---- Event sources ------------------------------------------------------------------
+
+    private void handleBattery(Intent status) {
+        if (status == null) {
+            return;
+        }
+        int level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        if (level >= 0 && scale > 0) {
+            mBatteryPercent = Math.round(level * 100f / scale);
+        }
+        int s = status.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        // Only a real transition to full (not the state read at start) shows the alert.
+        if (s == BatteryManager.BATTERY_STATUS_FULL
+                && mLastBatteryStatus != BatteryManager.BATTERY_STATUS_FULL
+                && mLastBatteryStatus != -1 && prefs().get(LauncherPrefs.ISLAND_CHARGING)) {
+            mTransientUntil.put(KEY_FULL_CHARGE, System.currentTimeMillis() + FULL_CHARGE_SHOW_MS);
+            mHandler.removeCallbacks(mRefreshTransient);
+            mHandler.postDelayed(mRefreshTransient, FULL_CHARGE_SHOW_MS + 50L);
+        }
+        mLastBatteryStatus = s;
+        mFull = s == BatteryManager.BATTERY_STATUS_FULL;
+        mCharging = s == BatteryManager.BATTERY_STATUS_CHARGING || mFull;
+    }
+
+    private Intent readStickyBattery() {
+        return mRoot.getContext().registerReceiver(null,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+
+    private void registerListeners() {
+        Context context = mRoot.getContext();
+        if (!mBatteryRegistered) {
+            context.registerReceiver(mBatteryReceiver,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            mBatteryRegistered = true;
+        }
+        if (!mClipboardRegistered) {
+            mClipboard = context.getSystemService(ClipboardManager.class);
+            if (mClipboard != null) {
+                mClipboard.addPrimaryClipChangedListener(mClipListener);
+                mClipboardRegistered = true;
+            }
+        }
+    }
+
+    private void unregisterListeners() {
+        if (mBatteryRegistered) {
+            try {
+                mRoot.getContext().unregisterReceiver(mBatteryReceiver);
+            } catch (IllegalArgumentException e) {
+                // Already unregistered.
+            }
+            mBatteryRegistered = false;
+        }
+        if (mClipboardRegistered && mClipboard != null) {
+            mClipboard.removePrimaryClipChangedListener(mClipListener);
+            mClipboardRegistered = false;
+        }
+    }
+
+    // ---- Helpers ------------------------------------------------------------------------
+
+    private LauncherPrefs prefs() {
+        return LauncherPrefs.get(mRoot.getContext());
+    }
+
+    private static int parseSeconds(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static void openAlarms(Context context) {
+        startSafely(context, new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+    }
+
+    private static void openIslandSettings(Context context) {
+        startSafely(context, new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
+                .setPackage(context.getPackageName()));
+    }
+
+    private static void startSafely(Context context, Intent intent) {
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (android.content.ActivityNotFoundException e) {
+            Log.w("DynamicIsland", "No activity for " + intent.getAction(), e);
+        }
+    }
+
+    /** One island activity, with its compact and expanded text. */
+    private static final class Item {
+        final String key;
+        final int priority;
+        final String compact;
+        final String expanded;
+        final boolean dismissible;
+
+        Item(String key, int priority, String compact, String expanded, boolean dismissible) {
+            this.key = key;
+            this.priority = priority;
+            this.compact = compact;
+            this.expanded = expanded;
+            this.dismissible = dismissible;
+        }
     }
 }
