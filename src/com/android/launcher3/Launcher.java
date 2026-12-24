@@ -347,6 +347,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Thunk
     Hotseat mHotseat;
     private DynamicIslandController mDynamicIsland;
+    private OutdoorModeController mOutdoorMode;
     private CompactSearchPanel mCompactSearch;
 
     private DropTargetBar mDropTargetBar;
@@ -1171,6 +1172,10 @@ public class Launcher extends StatefulActivity<LauncherState>
         TraceHelper.INSTANCE.beginSection(ON_RESUME_EVT);
         super.onResume();
         updateDynamicIsland();
+        if (mOutdoorMode == null) {
+            mOutdoorMode = new OutdoorModeController(this);
+        }
+        mOutdoorMode.start();
         mLauncherUiState.setIsResumedActivity(true);
         DragView.removeAllViews(this);
         TraceHelper.INSTANCE.endSection();
@@ -1180,6 +1185,9 @@ public class Launcher extends StatefulActivity<LauncherState>
     protected void onPause() {
         if (mDynamicIsland != null) {
             mDynamicIsland.pause();
+        }
+        if (mOutdoorMode != null) {
+            mOutdoorMode.stop();
         }
         // Ensure that items added to Launcher are queued until Launcher returns
         ItemInstallQueue.INSTANCE.get(this).pauseModelPush(FLAG_ACTIVITY_PAUSED);

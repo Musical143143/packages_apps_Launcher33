@@ -294,6 +294,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val ISLAND_OFFSET_X = backedUpItem("pref_island_offset_x", "0")
         @JvmField val ISLAND_OFFSET_Y = backedUpItem("pref_island_offset_y", "0")
         @JvmField val ICON_PACK = backedUpItem("pref_icon_pack", "")
+        @JvmField val OUTDOOR_MODE = backedUpItem("pref_outdoor_mode", "off")
         @JvmField val SMARTSPACE_DATE = backedUpItem("pref_smartspace_date", true)
         @JvmField val SMARTSPACE_ALARM = backedUpItem("pref_smartspace_alarm", true)
         @JvmField val SMARTSPACE_BATTERY = backedUpItem("pref_smartspace_battery", false)

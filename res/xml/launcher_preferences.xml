@@ -127,6 +127,15 @@
             android:defaultValue=""
             android:persistent="true" />
 
+        <ListPreference
+            android:key="pref_outdoor_mode"
+            android:title="@string/outdoor_mode_title"
+            android:summary="@string/outdoor_mode_summary"
+            android:entries="@array/outdoor_mode_entries"
+            android:entryValues="@array/outdoor_mode_values"
+            android:defaultValue="off"
+            android:persistent="true" />
+
     <PreferenceScreen
         android:key="pref_smartspace_events"
         android:title="@string/smartspace_events_title"

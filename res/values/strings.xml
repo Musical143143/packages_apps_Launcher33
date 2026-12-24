@@ -983,6 +983,21 @@
     <string name="island_size_title">Pill size</string>
     <string name="island_position_title">Position</string>
     <string name="icon_pack_title">Icon pack</string>
+    <string name="outdoor_mode_title">Outdoor mode</string>
+    <string name="outdoor_mode_summary">Raise brightness to maximum while the launcher is open</string>
+    <string name="outdoor_mode_off">Off</string>
+    <string name="outdoor_mode_on">On</string>
+    <string name="outdoor_mode_auto">Automatic (ambient light)</string>
+    <string-array name="outdoor_mode_entries">
+        <item>@string/outdoor_mode_off</item>
+        <item>@string/outdoor_mode_on</item>
+        <item>@string/outdoor_mode_auto</item>
+    </string-array>
+    <string-array name="outdoor_mode_values">
+        <item>off</item>
+        <item>on</item>
+        <item>auto</item>
+    </string-array>
     <string name="smartspace_events_title">Smartspace events</string>
     <string name="smartspace_events_summary">Choose what the events smartspace card shows</string>
     <string name="smartspace_event_date">Date</string>
