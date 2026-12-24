@@ -30,6 +30,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -37,6 +39,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.service.notification.StatusBarNotification;
 import android.telephony.TelephonyCallback;
@@ -94,6 +97,12 @@ public final class DynamicIslandController {
     private static final String KEY_NOTIFICATION = "notification";
     private static final long NOTIFICATION_SHOW_MS = 6000L;
     private static final int REQUEST_PHONE_STATE = 4231;
+    private static final String KEY_STOPWATCH = "stopwatch";
+    private static final String KEY_TIMER = "timer";
+    private static final String KEY_TIMER_DONE = "timer_done";
+    private static final String KEY_BLUETOOTH = "bluetooth";
+    private static final long BLUETOOTH_SHOW_MS = 4000L;
+    private static final long TIMER_DONE_SHOW_MS = 6000L;
     private static final long CLIPBOARD_SHOW_MS = 4000L;
     private static final long FULL_CHARGE_SHOW_MS = 5000L;
     private static final long BASE_TRANSITION_MS = 380L;
@@ -122,7 +131,16 @@ public final class DynamicIslandController {
     private final LayoutTransition mLayoutTransition = new LayoutTransition();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final float mCompactRadius;
-    private final float mExpandedRadius;
+    private float mExpandedRadius;
+    private float mBaseScale = 1f;
+    private final View mBtnStopwatch;
+    private final View mBtnTimer;
+    private boolean mStopwatchRunning;
+    private long mStopwatchStart;
+    private long mStopwatchAccum;
+    private long mTimerEndsAt;
+    private Item mBluetoothItem;
+    private boolean mBluetoothRegistered;
     private final float mDensity;
     private final int mMinFlingVelocity;
     private final Map<String, Long> mTransientUntil = new HashMap<>();
@@ -185,6 +203,16 @@ public final class DynamicIslandController {
         mExtra = root.findViewById(R.id.dynamic_island_extra);
         mControls = root.findViewById(R.id.dynamic_island_controls);
         mDetailRow = root.findViewById(R.id.dynamic_island_detail_row);
+        mBtnStopwatch = root.findViewById(R.id.dynamic_island_btn_stopwatch);
+        mBtnTimer = root.findViewById(R.id.dynamic_island_btn_timer);
+        mBtnStopwatch.setOnClickListener(v -> {
+            toggleStopwatch();
+            collapse();
+        });
+        mBtnTimer.setOnClickListener(v -> {
+            toggleTimer();
+            collapse();
+        });
         mIcon = root.findViewById(R.id.dynamic_island_icon);
         mMediaRow = root.findViewById(R.id.dynamic_island_media);
         mArt = root.findViewById(R.id.dynamic_island_art);
@@ -236,6 +264,17 @@ public final class DynamicIslandController {
         });
         // The island consumes its own touches only, so launcher gestures outside it still work.
         root.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    animatePress(0.96f);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    animatePress(1f);
+                    break;
+                default:
+                    break;
+            }
             mGestures.onTouchEvent(e);
             return true;
         });
@@ -256,6 +295,7 @@ public final class DynamicIslandController {
         if (prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
             IslandNotificationBridge.addListener(mNotifListener);
         }
+        applyStyle();
         handleBattery(readStickyBattery());
         refresh();
         scheduleNextMinute();
@@ -271,6 +311,7 @@ public final class DynamicIslandController {
         IslandNotificationBridge.removeListener(mNotifListener);
         unregisterCall();
         mHandler.removeCallbacks(mCallTick);
+        mHandler.removeCallbacks(mTimerTick);
         mMedia.stop();
         removeScrim();
         mMode = Mode.COMPACT;
@@ -310,6 +351,13 @@ public final class DynamicIslandController {
                 case KEY_CALL:
                     startSafely(mRoot.getContext(), new Intent(Intent.ACTION_DIAL));
                     collapse();
+                    return;
+                case KEY_STOPWATCH:
+                    toggleStopwatch();
+                    return;
+                case KEY_TIMER_DONE:
+                    mTransientUntil.put(KEY_TIMER_DONE, 0L);
+                    refresh();
                     return;
                 default:
                     break;
@@ -526,6 +574,8 @@ public final class DynamicIslandController {
         }
         applySpeed();
         syncCallRegistration();
+        finishTimerIfDue();
+        scheduleFastTick();
         Context context = mRoot.getContext();
         Locale locale = Locale.getDefault();
         boolean is24 = DateFormat.is24HourFormat(context);
@@ -608,6 +658,26 @@ public final class DynamicIslandController {
                         context.getString(R.string.island_call_hint_short),
                         context.getString(R.string.island_call_hint), false));
             }
+        }
+        if (mBluetoothItem != null && isTransientActive(KEY_BLUETOOTH, nowMs)) {
+            out.add(mBluetoothItem);
+        }
+        if (mTimerEndsAt > 0L) {
+            long left = mTimerEndsAt - SystemClock.elapsedRealtime();
+            String remaining = formatDuration(left);
+            out.add(new Item(KEY_TIMER, 3, remaining,
+                    context.getString(R.string.island_timer_left, remaining), false));
+        }
+        if (isTransientActive(KEY_TIMER_DONE, nowMs)) {
+            String done = context.getString(R.string.island_timer_done);
+            out.add(new Item(KEY_TIMER_DONE, 3, done, done, true));
+        }
+        if (mStopwatchRunning || mStopwatchAccum > 0L) {
+            String elapsed = formatDuration(stopwatchElapsed());
+            String text = mStopwatchRunning
+                    ? context.getString(R.string.island_stopwatch_running, elapsed)
+                    : context.getString(R.string.island_stopwatch_paused, elapsed);
+            out.add(new Item(KEY_STOPWATCH, 2, elapsed, text, false));
         }
         if (prefs.get(LauncherPrefs.ISLAND_MEDIA)) {
             if (mMedia.isActive()) {
@@ -789,6 +859,199 @@ public final class DynamicIslandController {
         }
     }
 
+    // ---- Stopwatch and timer ----------------------------------------------------------
+
+    private long stopwatchElapsed() {
+        long running = mStopwatchRunning ? SystemClock.elapsedRealtime() - mStopwatchStart : 0L;
+        return mStopwatchAccum + running;
+    }
+
+    private void toggleStopwatch() {
+        if (mStopwatchRunning) {
+            mStopwatchAccum = stopwatchElapsed();
+            mStopwatchRunning = false;
+        } else {
+            mStopwatchStart = SystemClock.elapsedRealtime();
+            mStopwatchRunning = true;
+        }
+        refresh();
+    }
+
+    private void toggleTimer() {
+        if (mTimerEndsAt > 0L) {
+            mTimerEndsAt = 0L;
+        } else {
+            int minutes = parseSeconds(prefs().get(LauncherPrefs.ISLAND_TIMER_MINUTES));
+            mTimerEndsAt = SystemClock.elapsedRealtime() + Math.max(1, minutes) * 60_000L;
+        }
+        refresh();
+    }
+
+    /** Ends the timer when its time has passed, and shows the done alert once. */
+    private void finishTimerIfDue() {
+        if (mTimerEndsAt > 0L && SystemClock.elapsedRealtime() >= mTimerEndsAt) {
+            mTimerEndsAt = 0L;
+            mTransientUntil.put(KEY_TIMER_DONE, System.currentTimeMillis() + TIMER_DONE_SHOW_MS);
+            mHandler.postDelayed(mRefreshTransient, TIMER_DONE_SHOW_MS + 50L);
+            if (prefs().get(LauncherPrefs.ISLAND_VIBRATE)) {
+                mRoot.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        }
+    }
+
+    /** Redraws once a second while a stopwatch or timer is running. */
+    private void scheduleFastTick() {
+        if (mRunning && (mStopwatchRunning || mTimerEndsAt > 0L)) {
+            mHandler.removeCallbacks(mTimerTick);
+            mHandler.postDelayed(mTimerTick, 1000L);
+        }
+    }
+
+    private final Runnable mTimerTick = new Runnable() {
+        @Override
+        public void run() {
+            finishTimerIfDue();
+            refresh();
+            scheduleFastTick();
+        }
+    };
+
+    // ---- Bluetooth -------------------------------------------------------------------
+
+    private final BroadcastReceiver mBluetoothReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!prefs().get(LauncherPrefs.ISLAND_BLUETOOTH)) {
+                return;
+            }
+            BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (device == null) {
+                return;
+            }
+            boolean connected = BluetoothDevice.ACTION_ACL_CONNECTED.equals(intent.getAction());
+            String name = bluetoothName(context, device);
+            String kind = isAudioDevice(device)
+                    ? context.getString(R.string.island_bt_earbuds)
+                    : context.getString(R.string.island_bt_device);
+            String label = name != null ? name : kind;
+            String shortText = context.getString(connected
+                    ? R.string.island_bt_connected_short : R.string.island_bt_disconnected_short);
+            String expanded = context.getString(connected
+                    ? R.string.island_bt_connected : R.string.island_bt_disconnected, label);
+            mBluetoothItem = new Item(KEY_BLUETOOTH, 3, shortText, expanded, true);
+            mTransientUntil.put(KEY_BLUETOOTH,
+                    System.currentTimeMillis() + BLUETOOTH_SHOW_MS);
+            mHandler.removeCallbacks(mRefreshTransient);
+            mHandler.postDelayed(mRefreshTransient, BLUETOOTH_SHOW_MS + 50L);
+            refresh();
+        }
+    };
+
+    private void registerBluetooth() {
+        if (mBluetoothRegistered || !prefs().get(LauncherPrefs.ISLAND_BLUETOOTH)) {
+            return;
+        }
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+        filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        mRoot.getContext().registerReceiver(mBluetoothReceiver, filter);
+        mBluetoothRegistered = true;
+    }
+
+    private void unregisterBluetooth() {
+        if (mBluetoothRegistered) {
+            try {
+                mRoot.getContext().unregisterReceiver(mBluetoothReceiver);
+            } catch (IllegalArgumentException e) {
+                // Already unregistered.
+            }
+            mBluetoothRegistered = false;
+        }
+    }
+
+    /** Device name needs BLUETOOTH_CONNECT on Android 12+; null when it is not granted. */
+    private static String bluetoothName(Context context, BluetoothDevice device) {
+        try {
+            return device.getName();
+        } catch (SecurityException e) {
+            return null;
+        }
+    }
+
+    private static boolean isAudioDevice(BluetoothDevice device) {
+        BluetoothClass bc = device.getBluetoothClass();
+        return bc != null
+                && bc.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO;
+    }
+
+    // ---- Style and press feedback ---------------------------------------------------
+
+    /** Applies the size, position, corner and appearance settings to the island. */
+    private void applyStyle() {
+        LauncherPrefs p = prefs();
+        switch (p.get(LauncherPrefs.ISLAND_SIZE)) {
+            case "small":
+                mBaseScale = 0.85f;
+                break;
+            case "large":
+                mBaseScale = 1.15f;
+                break;
+            default:
+                mBaseScale = 1f;
+                break;
+        }
+        mRoot.animate().cancel();
+        mRoot.setScaleX(mBaseScale);
+        mRoot.setScaleY(mBaseScale);
+
+        float topDp;
+        switch (p.get(LauncherPrefs.ISLAND_POSITION)) {
+            case "low":
+                topDp = 24f;
+                break;
+            case "high":
+                topDp = 48f;
+                break;
+            default:
+                topDp = 36f;
+                break;
+        }
+        ViewGroup.LayoutParams lp = mRoot.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) lp;
+            int top = Math.round(topDp * mDensity);
+            if (margins.topMargin != top) {
+                margins.topMargin = top;
+                mRoot.setLayoutParams(margins);
+            }
+        }
+
+        switch (p.get(LauncherPrefs.ISLAND_CORNER)) {
+            case "tight":
+                mExpandedRadius = 16f * mDensity;
+                break;
+            case "round":
+                mExpandedRadius = 32f * mDensity;
+                break;
+            default:
+                mExpandedRadius = 24f * mDensity;
+                break;
+        }
+
+        boolean glass = "glass".equals(p.get(LauncherPrefs.ISLAND_APPEARANCE));
+        mBackground.setColor(glass ? 0xB8000000 : 0xFF000000);
+    }
+
+    /** Scales the island down a little while it is pressed, then back up on release. */
+    private void animatePress(float factor) {
+        mRoot.animate()
+                .scaleX(mBaseScale * factor)
+                .scaleY(mBaseScale * factor)
+                .setDuration(duration(120L))
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+    }
+
     private void handleBattery(Intent status) {
         if (status == null) {
             return;
@@ -824,6 +1087,7 @@ public final class DynamicIslandController {
                     new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             mBatteryRegistered = true;
         }
+        registerBluetooth();
         if (!mClipboardRegistered) {
             mClipboard = context.getSystemService(ClipboardManager.class);
             if (mClipboard != null) {
@@ -834,6 +1098,7 @@ public final class DynamicIslandController {
     }
 
     private void unregisterListeners() {
+        unregisterBluetooth();
         if (mBatteryRegistered) {
             try {
                 mRoot.getContext().unregisterReceiver(mBatteryReceiver);

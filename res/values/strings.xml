@@ -979,6 +979,74 @@
     <string name="island_alarm_title">Alarm activity</string>
     <string name="island_clipboard_title">Clipboard activity</string>
     <string name="island_media_title">Media controls</string>
+    <string name="island_bluetooth_title">Bluetooth connections</string>
+    <string name="island_size_title">Pill size</string>
+    <string name="island_position_title">Position</string>
+    <string name="island_corner_title">Corner radius</string>
+    <string name="island_appearance_title">Appearance</string>
+    <string name="island_timer_title">Timer length</string>
+    <string name="island_stopwatch_chip">Stopwatch</string>
+    <string name="island_timer_chip">Timer</string>
+    <string name="island_timer_done">Timer done</string>
+    <string name="island_timer_left">Timer · %1$s left</string>
+    <string name="island_stopwatch_running">Stopwatch · %1$s</string>
+    <string name="island_stopwatch_paused">Stopwatch paused · %1$s</string>
+    <string name="island_bt_connected">Connected to %1$s</string>
+    <string name="island_bt_disconnected">Disconnected from %1$s</string>
+    <string name="island_bt_connected_short">Connected</string>
+    <string name="island_bt_disconnected_short">Disconnected</string>
+    <string name="island_bt_device">Bluetooth</string>
+    <string name="island_bt_earbuds">Earbuds</string>
+    <string-array name="island_size_entries">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+    </string-array>
+    <string-array name="island_size_values">
+        <item>small</item>
+        <item>medium</item>
+        <item>large</item>
+    </string-array>
+    <string-array name="island_position_entries">
+        <item>Low</item>
+        <item>Normal</item>
+        <item>High</item>
+    </string-array>
+    <string-array name="island_position_values">
+        <item>low</item>
+        <item>normal</item>
+        <item>high</item>
+    </string-array>
+    <string-array name="island_corner_entries">
+        <item>Tight</item>
+        <item>Default</item>
+        <item>Round</item>
+    </string-array>
+    <string-array name="island_corner_values">
+        <item>tight</item>
+        <item>default</item>
+        <item>round</item>
+    </string-array>
+    <string-array name="island_appearance_entries">
+        <item>Black</item>
+        <item>Glass</item>
+    </string-array>
+    <string-array name="island_appearance_values">
+        <item>black</item>
+        <item>glass</item>
+    </string-array>
+    <string-array name="island_timer_entries">
+        <item>1 minute</item>
+        <item>5 minutes</item>
+        <item>10 minutes</item>
+        <item>15 minutes</item>
+    </string-array>
+    <string-array name="island_timer_values">
+        <item>1</item>
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+    </string-array>
     <string name="island_calls_title">Call status</string>
     <string name="island_notifications_title">Notification previews</string>
     <string name="island_call_ringing">Incoming call</string>

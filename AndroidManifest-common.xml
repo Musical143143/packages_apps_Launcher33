@@ -38,6 +38,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Dynamic island call status: requested by the user from the island hint -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Dynamic island Bluetooth connect/disconnect; device names need this on Android 12+ -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
     <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />

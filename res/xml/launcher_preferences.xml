@@ -175,6 +175,52 @@
             android:defaultValue="true"
             android:persistent="true" />
 
+        <ListPreference
+            android:key="pref_island_size"
+            android:title="@string/island_size_title"
+            android:entries="@array/island_size_entries"
+            android:entryValues="@array/island_size_values"
+            android:defaultValue="medium"
+            android:persistent="true" />
+
+        <ListPreference
+            android:key="pref_island_position"
+            android:title="@string/island_position_title"
+            android:entries="@array/island_position_entries"
+            android:entryValues="@array/island_position_values"
+            android:defaultValue="normal"
+            android:persistent="true" />
+
+        <ListPreference
+            android:key="pref_island_corner"
+            android:title="@string/island_corner_title"
+            android:entries="@array/island_corner_entries"
+            android:entryValues="@array/island_corner_values"
+            android:defaultValue="default"
+            android:persistent="true" />
+
+        <ListPreference
+            android:key="pref_island_appearance"
+            android:title="@string/island_appearance_title"
+            android:entries="@array/island_appearance_entries"
+            android:entryValues="@array/island_appearance_values"
+            android:defaultValue="black"
+            android:persistent="true" />
+
+        <ListPreference
+            android:key="pref_island_timer_minutes"
+            android:title="@string/island_timer_title"
+            android:entries="@array/island_timer_entries"
+            android:entryValues="@array/island_timer_values"
+            android:defaultValue="5"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_island_bluetooth"
+            android:title="@string/island_bluetooth_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
         <SwitchPreferenceCompat
             android:key="pref_island_clipboard"
             android:title="@string/island_clipboard_title"
