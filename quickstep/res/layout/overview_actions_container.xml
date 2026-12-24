@@ -39,4 +39,13 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/recents_memory_info"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="@dimen/recents_memory_info_bottom_margin"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
 </com.android.quickstep.views.OverviewActionsView>

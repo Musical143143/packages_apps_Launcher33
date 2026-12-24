@@ -886,4 +886,18 @@
     <string name="all_apps_category_finance">Finance</string>
     <string name="all_apps_category_education">Education</string>
     <string name="all_apps_category_other">Other</string>
+    <string name="recent_tasks_settings_title">Recent tasks manager</string>
+    <string name="recent_tasks_layout_title">Layout</string>
+    <string name="recent_tasks_layout_stacked">Stacked</string>
+    <string name="recent_tasks_layout_flat">Flat</string>
+    <string name="recent_display_ram_title">Display RAM information</string>
+    <string name="recent_memory_info">%1$s GB available | %2$s GB total</string>
+    <string-array name="recent_tasks_layout_entries">
+        <item>@string/recent_tasks_layout_stacked</item>
+        <item>@string/recent_tasks_layout_flat</item>
+    </string-array>
+    <string-array name="recent_tasks_layout_values">
+        <item>stacked</item>
+        <item>flat</item>
+    </string-array>
 </resources>

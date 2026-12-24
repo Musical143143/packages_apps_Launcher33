@@ -91,6 +91,26 @@
         android:title="@string/trust_apps_manager_name" />
 
     <PreferenceScreen
+        android:key="pref_recent_tasks_settings"
+        android:persistent="false"
+        android:title="@string/recent_tasks_settings_title">
+
+        <ListPreference
+            android:key="pref_recent_tasks_layout"
+            android:title="@string/recent_tasks_layout_title"
+            android:entries="@array/recent_tasks_layout_entries"
+            android:entryValues="@array/recent_tasks_layout_values"
+            android:defaultValue="stacked"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_recent_display_ram"
+            android:title="@string/recent_display_ram_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+    </PreferenceScreen>
+
+    <PreferenceScreen
         android:key="home_search_bar_settings"
         android:persistent="false"
         android:title="@string/search_bar_settings">

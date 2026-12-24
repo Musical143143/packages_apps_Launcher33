@@ -16,6 +16,7 @@
 
 package com.android.quickstep.views;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Rect;
@@ -26,12 +27,14 @@ import android.view.View;
 import android.view.View.OnClickListener;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Insettable;
+import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.util.MultiPropertyFactory;
@@ -43,6 +46,7 @@ import com.android.quickstep.util.RecentsOrientedState;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Locale;
 
 /**
  * View for showing action buttons in Overview
@@ -189,6 +193,33 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         if (id == R.id.action_screenshot) {
             mCallbacks.onScreenshot();
         }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateMemoryInfo();
+    }
+
+    /** Shows "X GB available | Y GB total" at the bottom of Overview when enabled in settings. */
+    protected void updateMemoryInfo() {
+        TextView memoryInfo = findViewById(R.id.recents_memory_info);
+        if (memoryInfo == null) {
+            return;
+        }
+        boolean show = LauncherPrefs.get(getContext()).get(LauncherPrefs.RECENTS_SHOW_RAM);
+        ActivityManager am = getContext().getSystemService(ActivityManager.class);
+        if (!show || am == null) {
+            memoryInfo.setVisibility(GONE);
+            return;
+        }
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(info);
+        final double gb = 1024d * 1024d * 1024d;
+        memoryInfo.setText(getContext().getString(R.string.recent_memory_info,
+                String.format(Locale.getDefault(), "%.2f", info.availMem / gb),
+                String.format(Locale.getDefault(), "%.1f", info.totalMem / gb)));
+        memoryInfo.setVisibility(VISIBLE);
     }
 
     @Override
