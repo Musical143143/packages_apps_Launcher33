@@ -47,14 +47,15 @@ public class AllAppsModeToggle extends LinearLayout {
     public AllAppsModeToggle(Context context, AttributeSet attrs) {
         super(context, attrs);
         float density = getResources().getDisplayMetrics().density;
-        mCornerRadius = 22 * density;
+        mCornerRadius = AllAppsSurfaceStyle.CORNER_RADIUS_DP * density;
         int padding = Math.round(4 * density);
         mTextColor = Themes.getAttrColor(context, android.R.attr.textColorPrimary);
 
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(padding, padding, padding, padding);
-        setBackground(roundRect(ColorUtils.setAlphaComponent(mTextColor, 0x1F)));
+        setBackground(roundRect(
+                ColorUtils.setAlphaComponent(mTextColor, AllAppsSurfaceStyle.FILL_ALPHA)));
 
         mAllSegment = createSegment(R.string.all_apps_mode_all, Math.round(36 * density));
         mCategoriesSegment = createSegment(R.string.all_apps_mode_categories,
@@ -113,7 +114,7 @@ public class AllAppsModeToggle extends LinearLayout {
         segment.setSelected(selected);
         segment.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         segment.setBackground(selected
-                ? roundRect(ColorUtils.setAlphaComponent(mTextColor, 0x33))
+                ? roundRect(ColorUtils.setAlphaComponent(mTextColor, AllAppsSurfaceStyle.SELECTED_ALPHA))
                 : null);
     }
 

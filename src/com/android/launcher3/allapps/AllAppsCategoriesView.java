@@ -115,7 +115,8 @@ public class AllAppsCategoriesView extends FrameLayout {
 
         // Category page: covers the tile grid and closes when its empty area is tapped.
         mDetail = new FrameLayout(context);
-        mDetail.setBackgroundColor(ColorUtils.setAlphaComponent(baseColor, 0xE6));
+        mDetail.setBackgroundColor(
+                ColorUtils.setAlphaComponent(baseColor, AllAppsSurfaceStyle.DETAIL_ALPHA));
         mDetail.setVisibility(GONE);
         mDetail.setClickable(true);
         mDetail.setOnClickListener(v -> hideCategory());
@@ -383,7 +384,9 @@ public class AllAppsCategoriesView extends FrameLayout {
         LinearLayout card = new LinearLayout(getContext());
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
-        card.setBackground(roundRect(ColorUtils.setAlphaComponent(mTextColor, 0x1F), 20));
+        card.setBackground(roundRect(
+                ColorUtils.setAlphaComponent(mTextColor, AllAppsSurfaceStyle.FILL_ALPHA),
+                AllAppsSurfaceStyle.CORNER_RADIUS_DP));
 
         TextView label = sectionLabel(R.string.all_apps_recently_installed);
         card.addView(label, new LinearLayout.LayoutParams(
@@ -405,7 +408,9 @@ public class AllAppsCategoriesView extends FrameLayout {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         tile.setPadding(dp(12), dp(12), dp(12), dp(12));
-        tile.setBackground(roundRect(ColorUtils.setAlphaComponent(mTextColor, 0x1F), 20));
+        tile.setBackground(roundRect(
+                ColorUtils.setAlphaComponent(mTextColor, AllAppsSurfaceStyle.FILL_ALPHA),
+                AllAppsSurfaceStyle.CORNER_RADIUS_DP));
         tile.setClickable(true);
         tile.setFocusable(true);
         tile.setOnClickListener(v -> showCategory(category, v));
