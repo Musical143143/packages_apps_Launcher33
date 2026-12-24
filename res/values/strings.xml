@@ -902,4 +902,7 @@
     </string-array>
     <string name="folder_popup_rename">Rename</string>
     <string name="folder_popup_ungroup">Ungroup</string>
+    <string name="folder_popup_shrink">Shrink folder</string>
+    <string name="folder_popup_enlarge">Enlarge folder</string>
+    <string name="folder_popup_open">Open folder</string>
 </resources>

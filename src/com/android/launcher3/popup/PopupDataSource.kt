@@ -89,10 +89,56 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    val openFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_expand_more,
+            labelResId = R.string.folder_popup_open,
+            category = PopupCategory.SYSTEM_SHORTCUT,
+            type = "open_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            if (view is FolderIcon) {
+                view.performClick()
+            }
+        }
+
+    val shrinkFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_expand_less,
+            labelResId = R.string.folder_popup_shrink,
+            category = PopupCategory.SYSTEM_SHORTCUT,
+            type = "shrink_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            (view as? FolderIcon)?.folder?.resize(1)
+        }
+
+    val enlargeFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_expand_arrows,
+            labelResId = R.string.folder_popup_enlarge,
+            category = PopupCategory.SYSTEM_SHORTCUT,
+            type = "enlarge_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            (view as? FolderIcon)?.folder?.resize(2)
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         return when (itemInfo.itemType) {
-            ITEM_TYPE_FOLDER ->
-                listOf(renameFolderDataSource, ungroupFolderDataSource, removeDataSource)
+            ITEM_TYPE_FOLDER -> {
+                // Offer only the size change that makes sense from the current size.
+                val sizeAction =
+                    if (itemInfo.spanX > 1 || itemInfo.spanY > 1) shrinkFolderDataSource
+                    else enlargeFolderDataSource
+                listOf(
+                    openFolderDataSource,
+                    sizeAction,
+                    renameFolderDataSource,
+                    ungroupFolderDataSource,
+                    removeDataSource,
+                )
+            }
             ITEM_TYPE_APP_GROUP,
             ITEM_TYPE_APPWIDGET,
             ITEM_TYPE_CUSTOM_APPWIDGET -> listOf(removeDataSource)

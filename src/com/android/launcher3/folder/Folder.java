@@ -1502,6 +1502,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         return mInfo.getContents().size();
     }
 
+    /** Changes the folder's home-screen size to [size] x [size] cells, if there is room. */
+    public boolean resize(int size) {
+        return mLauncherDelegate.resizeFolder(this, size);
+    }
+
     /** Moves every item out of this folder onto the home screen and removes the folder. */
     public boolean ungroup() {
         return mLauncherDelegate.ungroupFolder(this);

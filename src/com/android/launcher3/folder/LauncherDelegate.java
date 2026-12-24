@@ -18,6 +18,7 @@ package com.android.launcher3.folder;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_CONVERTED_TO_ICON;
 
 import android.view.MotionEvent;
+import android.view.animation.OvershootInterpolator;
 import android.view.View;
 
 import androidx.annotation.Nullable;
@@ -66,6 +67,58 @@ public class LauncherDelegate {
     @Nullable
     Launcher getLauncher() {
         return mLauncher;
+    }
+
+    /**
+     * Resizes the folder on the home screen to [size] x [size] cells. Refused (returns false)
+     * if the new footprint would run off the screen or overlap another item.
+     */
+    boolean resizeFolder(Folder folder, int size) {
+        FolderInfo info = folder.mInfo;
+        if (size < 1) {
+            return false;
+        }
+        if (info.spanX == size && info.spanY == size) {
+            return true;
+        }
+        CellLayout cellLayout = mLauncher.getCellLayout(info.container,
+                mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
+        if (info.cellX + size > cellLayout.getCountX()
+                || info.cellY + size > cellLayout.getCountY()) {
+            return false;
+        }
+        for (int i = info.cellX; i < info.cellX + size; i++) {
+            for (int j = info.cellY; j < info.cellY + size; j++) {
+                boolean inOldFootprint = i < info.cellX + info.spanX && j < info.cellY + info.spanY;
+                if (!inOldFootprint && cellLayout.isOccupied(i, j)) {
+                    return false;
+                }
+            }
+        }
+
+        if (Folder.getOpen(mLauncher) == folder) {
+            folder.close(false);
+        }
+        info.spanX = size;
+        info.spanY = size;
+        mLauncher.getModelWriter().updateItemInDatabase(info);
+
+        // Swap the old folder view for one drawn at the new size, then animate it in.
+        mLauncher.getActivityComponent().getItemDeleteHandler().removeItem(
+                info, false /* deleteFromDb */, "folder resized");
+        View icon = mLauncher.getItemInflater().inflateItem(info, cellLayout);
+        mLauncher.getWorkspace().addInScreenFromBind(icon, info);
+        icon.setScaleX(0.8f);
+        icon.setScaleY(0.8f);
+        icon.setAlpha(0f);
+        icon.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(280)
+                .setInterpolator(new OvershootInterpolator(0.6f))
+                .start();
+        return true;
     }
 
     /**
@@ -244,6 +297,11 @@ public class LauncherDelegate {
 
         @Override
         boolean ungroupFolder(Folder folder) {
+            return false;
+        }
+
+        @Override
+        boolean resizeFolder(Folder folder, int size) {
             return false;
         }
 
