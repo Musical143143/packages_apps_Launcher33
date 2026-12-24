@@ -1638,12 +1638,60 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private void updatePageScrollValues() {
         int screenCenter = getScrollX() + getMeasuredWidth() / 2;
+        String effect = LauncherPrefs.get(getContext()).get(LauncherPrefs.TRANSITION_EFFECT);
         for (int i = 0; i < getChildCount(); i++) {
             CellLayout child = (CellLayout) getChildAt(i);
             if (child != null) {
                 float scrollProgress = getScrollProgress(screenCenter, child, i);
                 child.setScrollProgress(scrollProgress);
+                applyTransitionEffect(child, scrollProgress, effect);
             }
+        }
+    }
+
+    /**
+     * Applies the page-swipe transition chosen in Transition animations settings. "default"
+     * leaves the page untouched.
+     */
+    private void applyTransitionEffect(CellLayout page, float progress, String effect) {
+        if (effect == null || "default".equals(effect)) {
+            return;
+        }
+        float width = page.getWidth();
+        float p = Math.max(-1f, Math.min(1f, progress));
+        page.setRotationX(0f);
+        page.setRotationY(0f);
+        page.setRotation(0f);
+        page.setTranslationX(0f);
+        page.setScaleX(1f);
+        page.setScaleY(1f);
+        page.setPivotX(width / 2f);
+        page.setPivotY(page.getHeight() / 2f);
+        switch (effect) {
+            case "cube" -> {
+                // Pages rotate around the shared edge, like faces of a cube.
+                page.setPivotX(p < 0 ? 0f : width);
+                page.setRotationY(p * 90f);
+            }
+            case "flip" -> {
+                // Page turns over its vertical centre axis, hidden past 90 degrees.
+                page.setRotationY(p * 180f);
+                page.setAlpha(Math.abs(p) < 0.5f ? 1f : 0f);
+            }
+            case "card" -> {
+                // Neighbouring pages shrink and slide underneath.
+                float s = 1f - 0.12f * Math.abs(p);
+                page.setScaleX(s);
+                page.setScaleY(s);
+                page.setTranslationX(-p * width * 0.08f);
+            }
+            case "roll" -> {
+                // Page rolls over its top edge like a drum.
+                page.setPivotY(0f);
+                page.setRotationX(-p * 45f);
+            }
+            case "tilt" -> page.setRotation(p * 12f);
+            default -> { }
         }
     }
 

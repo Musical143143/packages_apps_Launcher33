@@ -270,6 +270,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val SHOW_DRAWER_LABELS = backedUpItem("pref_drawer_show_labels", true)
         @JvmField val RECENTS_LAYOUT = backedUpItem("pref_recent_tasks_layout", "stacked")
         @JvmField val RECENTS_SHOW_RAM = backedUpItem("pref_recent_display_ram", true)
+        @JvmField val TRANSITION_EFFECT = backedUpItem("pref_transition_effect", "default")
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)
         @JvmField
         val PROMISE_ICON_IDS = nonRestorableItem(InstallSessionHelper.PROMISE_ICON_IDS, "")
