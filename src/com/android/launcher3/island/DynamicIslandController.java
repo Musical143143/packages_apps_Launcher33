@@ -20,6 +20,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import android.Manifest;
 import android.animation.LayoutTransition;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlarmManager;
@@ -65,9 +66,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -137,6 +137,8 @@ public final class DynamicIslandController {
     private static final long CLIPBOARD_SHOW_MS = 4000L;
     private static final long FULL_CHARGE_SHOW_MS = 5000L;
     private static final long BASE_TRANSITION_MS = 380L;
+    /** One easing curve for every island movement: quick start, long soft landing, no overshoot. */
+    private static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
     private final View mRoot;
     private final TextView mTime;
@@ -728,6 +730,7 @@ public final class DynamicIslandController {
                 .translationX(dx)
                 .translationY(dy)
                 .setDuration(duration(120L))
+                .setInterpolator(EASE)
                 .withEndAction(() -> {
                     refresh();
                     mDetail.setTranslationX(-dx);
@@ -737,7 +740,7 @@ public final class DynamicIslandController {
                             .translationX(0f)
                             .translationY(0f)
                             .setDuration(duration(220L))
-                            .setInterpolator(new DecelerateInterpolator())
+                            .setInterpolator(EASE)
                             .start();
                 })
                 .start();
@@ -751,8 +754,20 @@ public final class DynamicIslandController {
         }
         mRadiusAnim = ValueAnimator.ofFloat(mCurrentRadius, target);
         mRadiusAnim.setDuration(duration(BASE_TRANSITION_MS));
-        mRadiusAnim.setInterpolator(new OvershootInterpolator(0.6f));
+        mRadiusAnim.setInterpolator(EASE);
         mRadiusAnim.addUpdateListener(a -> applyCorners((float) a.getAnimatedValue()));
+        // Rasterize the island once per transition instead of on every frame.
+        mRadiusAnim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationStart(android.animation.Animator animation) {
+                mRoot.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                mRoot.setLayerType(View.LAYER_TYPE_NONE, null);
+            }
+        });
         mRadiusAnim.start();
     }
 
@@ -766,6 +781,9 @@ public final class DynamicIslandController {
         mLayoutTransition.setDuration(LayoutTransition.CHANGING, d);
         mLayoutTransition.setDuration(LayoutTransition.APPEARING, d);
         mLayoutTransition.setDuration(LayoutTransition.DISAPPEARING, d);
+        mLayoutTransition.setInterpolator(LayoutTransition.CHANGING, EASE);
+        mLayoutTransition.setInterpolator(LayoutTransition.APPEARING, EASE);
+        mLayoutTransition.setInterpolator(LayoutTransition.DISAPPEARING, EASE);
     }
 
     private long duration(long base) {
@@ -1561,8 +1579,8 @@ public final class DynamicIslandController {
         mRoot.animate()
                 .scaleX(mBaseScale * factor)
                 .scaleY(mBaseScale * factor)
-                .setDuration(duration(120L))
-                .setInterpolator(new DecelerateInterpolator())
+                .setDuration(duration(140L))
+                .setInterpolator(EASE)
                 .start();
     }
 
