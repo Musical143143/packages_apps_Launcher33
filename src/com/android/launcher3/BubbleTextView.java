@@ -981,9 +981,49 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             final int scrollX = getScrollX();
             final int scrollY = getScrollY();
             canvas.translate(scrollX, scrollY);
-            mDotRenderer.draw(canvas, mDotParams);
+            if (shouldDrawCountBadge()) {
+                drawCountBadge(canvas, mDotParams.iconBounds, mDotParams.scale);
+            } else {
+                mDotRenderer.draw(canvas, mDotParams);
+            }
             canvas.translate(-scrollX, -scrollY);
         }
+    }
+
+    private boolean shouldDrawCountBadge() {
+        return hasDot() && mDotInfo.getNotificationCount() > 0
+                && LauncherPrefs.get(getContext()).get(LauncherPrefs.SHOW_BADGE_COUNT);
+    }
+
+    /**
+     * Draws the red numeric notification badge at the top-right corner of the icon, scaled by the
+     * dot animation's [scale] so it grows and shrinks with the regular dot.
+     */
+    private void drawCountBadge(Canvas canvas, Rect iconBounds, float scale) {
+        if (scale <= 0) {
+            return;
+        }
+        String text = mDotInfo.getNotificationCount() > 99
+                ? "99+" : String.valueOf(mDotInfo.getNotificationCount());
+        float density = getResources().getDisplayMetrics().density;
+        Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        textPaint.setColor(Color.WHITE);
+        textPaint.setTextSize(11f * density);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setFakeBoldText(true);
+        float height = 18f * density * scale;
+        float textWidth = textPaint.measureText(text);
+        float width = Math.max(height, textWidth + 10f * density * scale);
+        float right = iconBounds.right;
+        float top = iconBounds.top;
+        RectF badge = new RectF(right - width * 0.7f, top - height * 0.3f,
+                right - width * 0.7f + width, top - height * 0.3f + height);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(0xFFFF3B30);
+        canvas.drawRoundRect(badge, height / 2f, height / 2f, fill);
+        Paint.FontMetrics metrics = textPaint.getFontMetrics();
+        float baseline = badge.centerY() - (metrics.ascent + metrics.descent) / 2f;
+        canvas.drawText(text, badge.centerX(), baseline, textPaint);
     }
 
     /** Draws a background behind the App Title label when required. **/

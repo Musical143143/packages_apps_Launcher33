@@ -934,4 +934,5 @@
     </string-array>
     <string name="transition_apply">Apply</string>
     <string name="transition_cancel">Cancel</string>
+    <string name="show_badge_count_title">Show notification count</string>
 </resources>

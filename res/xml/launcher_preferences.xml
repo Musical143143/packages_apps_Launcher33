@@ -90,6 +90,12 @@
         android:key="pref_trust_apps"
         android:title="@string/trust_apps_manager_name" />
 
+    <SwitchPreferenceCompat
+        android:key="pref_show_badge_count"
+        android:title="@string/show_badge_count_title"
+        android:defaultValue="true"
+        android:persistent="true" />
+
     <PreferenceScreen
         android:key="pref_transition_animations"
         android:persistent="false"
