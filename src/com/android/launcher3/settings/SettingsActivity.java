@@ -50,6 +50,7 @@ import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
+import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
@@ -219,6 +220,25 @@ public class SettingsActivity extends FragmentActivity
          * Wires the Transition animations page: the staged choice drives the live preview, and
          * Apply saves it while Cancel leaves the saved transition untouched.
          */
+        private void setupClockColorInput() {
+            EditTextPreference hex = findPreference("pref_clock_hour_color_custom");
+            if (hex == null) {
+                return;
+            }
+            hex.setOnPreferenceChangeListener((pref, newValue) -> {
+                String value = String.valueOf(newValue).trim();
+                try {
+                    android.graphics.Color.parseColor(value);
+                    return true;
+                } catch (IllegalArgumentException e) {
+                    android.widget.Toast.makeText(requireContext(),
+                            R.string.clock_hour_color_invalid,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return false;
+                }
+            });
+        }
+
         private void setupTransitionPreview() {
             TransitionPreviewPreference preview = findPreference("pref_transition_preview");
             ListPreference staged = findPreference("pref_transition_staged");
@@ -286,6 +306,7 @@ public class SettingsActivity extends FragmentActivity
             getPreferenceManager().setSharedPreferencesName(LauncherFiles.SHARED_PREFERENCES_KEY);
             setPreferencesFromResource(R.xml.launcher_preferences, rootKey);
             setupTransitionPreview();
+            setupClockColorInput();
 
             PreferenceScreen screen = getPreferenceScreen();
             for (int i = screen.getPreferenceCount() - 1; i >= 0; i--) {

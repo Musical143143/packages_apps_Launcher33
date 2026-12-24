@@ -79,7 +79,11 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
     private var receiverRegistered = false
 
     private val prefListener = LauncherPrefChangeListener { key ->
-        if (key == LauncherPrefs.CLOCK_HOUR_COLOR.sharedPrefKey) refresh()
+        if (key == LauncherPrefs.CLOCK_HOUR_COLOR.sharedPrefKey ||
+            key == LauncherPrefs.CLOCK_HOUR_COLOR_CUSTOM.sharedPrefKey
+        ) {
+            refresh()
+        }
     }
 
     private val tickReceiver =
@@ -158,14 +162,21 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
 
     private fun hourColor(): Int =
         try {
-            Color.parseColor(LauncherPrefs.get(context).get(LauncherPrefs.CLOCK_HOUR_COLOR))
+            val prefs = LauncherPrefs.get(context)
+            val choice = prefs.get(LauncherPrefs.CLOCK_HOUR_COLOR)
+            val hex = if (choice == CUSTOM_CHOICE) prefs.get(LauncherPrefs.CLOCK_HOUR_COLOR_CUSTOM) else choice
+            Color.parseColor(hex.trim())
         } catch (e: IllegalArgumentException) {
             DEFAULT_HOUR_COLOR
         }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        LauncherPrefs.get(context).addListener(prefListener, LauncherPrefs.CLOCK_HOUR_COLOR)
+        LauncherPrefs.get(context).addListener(
+            prefListener,
+            LauncherPrefs.CLOCK_HOUR_COLOR,
+            LauncherPrefs.CLOCK_HOUR_COLOR_CUSTOM,
+        )
         refresh()
         if (!receiverRegistered) {
             val filter =
@@ -185,7 +196,11 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
     }
 
     override fun onDetachedFromWindow() {
-        LauncherPrefs.get(context).removeListener(prefListener, LauncherPrefs.CLOCK_HOUR_COLOR)
+        LauncherPrefs.get(context).removeListener(
+            prefListener,
+            LauncherPrefs.CLOCK_HOUR_COLOR,
+            LauncherPrefs.CLOCK_HOUR_COLOR_CUSTOM,
+        )
         if (receiverRegistered) {
             context.unregisterReceiver(tickReceiver)
             receiverRegistered = false
@@ -195,3 +210,4 @@ private class ClockWidgetHostView(context: Context) : AppWidgetHostView(context)
 }
 
 private val DEFAULT_HOUR_COLOR = 0xFFFF3B30.toInt()
+private const val CUSTOM_CHOICE = "custom"

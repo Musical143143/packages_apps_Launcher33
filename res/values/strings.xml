@@ -893,6 +893,8 @@
     <string name="recent_display_ram_title">Display RAM information</string>
     <string name="recent_memory_info">%1$s GB available | %2$s GB total</string>
     <string name="clock_hour_color_title">Clock widget hour color</string>
+    <string name="clock_hour_color_custom_title">Custom hex color</string>
+    <string name="clock_hour_color_invalid">Enter a hex color like #FF3B30</string>
     <string-array name="clock_hour_color_entries">
         <item>Red</item>
         <item>Blue</item>
@@ -902,6 +904,7 @@
         <item>Pink</item>
         <item>Teal</item>
         <item>White</item>
+        <item>Custom</item>
     </string-array>
     <string-array name="clock_hour_color_values">
         <item>#FF3B30</item>
@@ -912,6 +915,7 @@
         <item>#FF2D55</item>
         <item>#64D2FF</item>
         <item>#FFFFFF</item>
+        <item>custom</item>
     </string-array>
     <string-array name="recent_tasks_layout_entries">
         <item>@string/recent_tasks_layout_stacked</item>

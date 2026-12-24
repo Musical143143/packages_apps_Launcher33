@@ -98,6 +98,12 @@
         android:defaultValue="#FF3B30"
         android:persistent="true" />
 
+    <EditTextPreference
+        android:key="pref_clock_hour_color_custom"
+        android:title="@string/clock_hour_color_custom_title"
+        android:defaultValue="#FF3B30"
+        android:persistent="true" />
+
     <SwitchPreferenceCompat
         android:key="pref_show_badge_count"
         android:title="@string/show_badge_count_title"
