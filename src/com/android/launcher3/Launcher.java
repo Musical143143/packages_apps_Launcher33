@@ -139,6 +139,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.WindowManager.LayoutParams;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Toast;
 import android.window.BackEvent;
@@ -1465,7 +1466,41 @@ public class Launcher extends StatefulActivity<LauncherState>
         }
     }
 
-    private final ScreenOnListener mScreenOnListener = this::onScreenOnChanged;
+    /** Duration of the fade-and-settle played when the user unlocks the device. */
+    private static final long UNLOCK_ANIMATION_DURATION = 350;
+
+    private final ScreenOnListener mScreenOnListener = new ScreenOnListener() {
+        @Override
+        public void onScreenOnChanged(boolean isOn) {
+            Launcher.this.onScreenOnChanged(isOn);
+        }
+
+        @Override
+        public void onUserPresent() {
+            playUnlockAnimation();
+        }
+    };
+
+    /**
+     * Plays the unlock transition: the launcher content fades in while settling from a slightly
+     * smaller scale. Runs whenever the user unlocks, including when Launcher is in the background.
+     */
+    private void playUnlockAnimation() {
+        if (mDragLayer == null) {
+            return;
+        }
+        mDragLayer.animate().cancel();
+        mDragLayer.setAlpha(0f);
+        mDragLayer.setScaleX(0.96f);
+        mDragLayer.setScaleY(0.96f);
+        mDragLayer.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(UNLOCK_ANIMATION_DURATION)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+    }
 
     @Override
     public void onDetachedFromWindow() {
