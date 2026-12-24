@@ -28,9 +28,11 @@ import java.util.concurrent.CopyOnWriteArraySet;
  */
 public final class IslandNotificationBridge {
 
-    /** Receives each posted notification on the main thread. */
+    /** Receives posted and removed notifications on the main thread. */
     public interface Listener {
         void onNotificationPosted(StatusBarNotification sbn);
+
+        void onNotificationRemoved(StatusBarNotification sbn);
     }
 
     private static final Set<Listener> sListeners = new CopyOnWriteArraySet<>();
@@ -55,6 +57,18 @@ public final class IslandNotificationBridge {
         sMain.post(() -> {
             for (Listener listener : sListeners) {
                 listener.onNotificationPosted(sbn);
+            }
+        });
+    }
+
+    /** Called from the notification listener service when a notification is removed. */
+    public static void onRemoved(StatusBarNotification sbn) {
+        if (sbn == null || sListeners.isEmpty()) {
+            return;
+        }
+        sMain.post(() -> {
+            for (Listener listener : sListeners) {
+                listener.onNotificationRemoved(sbn);
             }
         });
     }

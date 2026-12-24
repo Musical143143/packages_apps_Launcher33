@@ -216,6 +216,18 @@
             android:persistent="true" />
 
         <SwitchPreferenceCompat
+            android:key="pref_island_navigation"
+            android:title="@string/island_navigation_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
+            android:key="pref_island_screen_record"
+            android:title="@string/island_screen_record_title"
+            android:defaultValue="true"
+            android:persistent="true" />
+
+        <SwitchPreferenceCompat
             android:key="pref_island_bluetooth"
             android:title="@string/island_bluetooth_title"
             android:defaultValue="true"

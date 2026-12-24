@@ -997,6 +997,12 @@
     <string name="island_bt_disconnected_short">Disconnected</string>
     <string name="island_bt_device">Bluetooth</string>
     <string name="island_bt_earbuds">Earbuds</string>
+    <string name="island_navigation_title">Navigation</string>
+    <string name="island_navigation_short">Navigation</string>
+    <string name="island_screen_record_title">Screen recording</string>
+    <string name="island_screen_record_short">Recording</string>
+    <string name="island_screen_record">Screen recording is on</string>
+    <string name="island_fast_charging">Fast charging · %1$d%%</string>
     <string-array name="island_size_entries">
         <item>Small</item>
         <item>Medium</item>

@@ -103,6 +103,13 @@ public final class DynamicIslandController {
     private static final String KEY_BLUETOOTH = "bluetooth";
     private static final long BLUETOOTH_SHOW_MS = 4000L;
     private static final long TIMER_DONE_SHOW_MS = 6000L;
+    private static final String KEY_NAVIGATION = "navigation";
+    private static final String KEY_SCREEN_RECORD = "screen_record";
+    /** Charging currents at or above this (in microamps) are treated as fast charging. */
+    private static final long FAST_CHARGE_MICROAMPS = 1_500_000L;
+    /** Maps apps whose ongoing navigation notification drives the navigation activity. */
+    private static final java.util.Set<String> NAVIGATION_PACKAGES = new java.util.HashSet<>(
+            java.util.Arrays.asList("com.google.android.apps.maps", "com.waze"));
     private static final long CLIPBOARD_SHOW_MS = 4000L;
     private static final long FULL_CHARGE_SHOW_MS = 5000L;
     private static final long BASE_TRANSITION_MS = 380L;
@@ -114,7 +121,23 @@ public final class DynamicIslandController {
     private final View mControls;
     private final View mDetailRow;
     private final ImageView mIcon;
-    private final IslandNotificationBridge.Listener mNotifListener = this::onNotificationPosted;
+    private final IslandNotificationBridge.Listener mNotifListener =
+            new IslandNotificationBridge.Listener() {
+                @Override
+                public void onNotificationPosted(StatusBarNotification sbn) {
+                    DynamicIslandController.this.onNotificationPosted(sbn);
+                }
+
+                @Override
+                public void onNotificationRemoved(StatusBarNotification sbn) {
+                    DynamicIslandController.this.onNotificationRemoved(sbn);
+                }
+            };
+    private boolean mFastCharging;
+    private Item mNavigationItem;
+    private String mNavigationKey;
+    private Item mScreenRecordItem;
+    private String mScreenRecordKey;
     private final TelephonyCallback mCallCallback = new CallListener();
     private boolean mCallRegistered;
     private int mCallState = TelephonyManager.CALL_STATE_IDLE;
@@ -292,9 +315,7 @@ public final class DynamicIslandController {
         if (prefs().get(LauncherPrefs.ISLAND_MEDIA)) {
             mMedia.start();
         }
-        if (prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
-            IslandNotificationBridge.addListener(mNotifListener);
-        }
+        IslandNotificationBridge.addListener(mNotifListener);
         applyStyle();
         handleBattery(readStickyBattery());
         refresh();
@@ -348,6 +369,10 @@ public final class DynamicIslandController {
                 case KEY_NOTIFICATION:
                     openNotification(active);
                     return;
+                case KEY_NAVIGATION:
+                    openIntent(active);
+                    collapse();
+                    return;
                 case KEY_CALL:
                     startSafely(mRoot.getContext(), new Intent(Intent.ACTION_DIAL));
                     collapse();
@@ -367,6 +392,12 @@ public final class DynamicIslandController {
     }
 
     private void openNotification(Item item) {
+        openIntent(item);
+        mTransientUntil.put(KEY_NOTIFICATION, 0L);
+        collapse();
+    }
+
+    private static void openIntent(Item item) {
         if (item.intent != null) {
             try {
                 item.intent.send();
@@ -374,8 +405,6 @@ public final class DynamicIslandController {
                 Log.w("DynamicIsland", "Notification intent was cancelled", e);
             }
         }
-        mTransientUntil.put(KEY_NOTIFICATION, 0L);
-        collapse();
     }
 
     private void requestPhonePermission() {
@@ -574,6 +603,7 @@ public final class DynamicIslandController {
         }
         applySpeed();
         syncCallRegistration();
+        updateFastCharging();
         finishTimerIfDue();
         scheduleFastTick();
         Context context = mRoot.getContext();
@@ -638,7 +668,10 @@ public final class DynamicIslandController {
             } else if (mCharging && !mFull && mBatteryPercent >= 0) {
                 String pct = context.getString(R.string.island_activity_charging,
                         mBatteryPercent);
-                out.add(new Item(KEY_CHARGING, 2, pct, pct, false));
+                String expanded = mFastCharging
+                        ? context.getString(R.string.island_fast_charging, mBatteryPercent)
+                        : pct;
+                out.add(new Item(KEY_CHARGING, 2, pct, expanded, false));
             }
         }
         if (mLatestNotification != null && isTransientActive(KEY_NOTIFICATION, nowMs)) {
@@ -658,6 +691,12 @@ public final class DynamicIslandController {
                         context.getString(R.string.island_call_hint_short),
                         context.getString(R.string.island_call_hint), false));
             }
+        }
+        if (mScreenRecordItem != null && prefs.get(LauncherPrefs.ISLAND_SCREEN_RECORD)) {
+            out.add(mScreenRecordItem);
+        }
+        if (mNavigationItem != null && prefs.get(LauncherPrefs.ISLAND_NAVIGATION)) {
+            out.add(mNavigationItem);
         }
         if (mBluetoothItem != null && isTransientActive(KEY_BLUETOOTH, nowMs)) {
             out.add(mBluetoothItem);
@@ -740,7 +779,7 @@ public final class DynamicIslandController {
     // ---- Event sources ------------------------------------------------------------------
 
     private void onNotificationPosted(StatusBarNotification sbn) {
-        if (!mRunning || !prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
+        if (!mRunning) {
             return;
         }
         Context context = mRoot.getContext();
@@ -748,12 +787,37 @@ public final class DynamicIslandController {
             return;
         }
         Notification n = sbn.getNotification();
-        if ((n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) {
-            return;
-        }
         Bundle extras = n.extras;
         CharSequence title = extras == null ? null : extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence text = extras == null ? null : extras.getCharSequence(Notification.EXTRA_TEXT);
+        boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
+
+        if (ongoing && NAVIGATION_PACKAGES.contains(sbn.getPackageName())) {
+            mNavigationKey = sbn.getKey();
+            String headline = TextUtils.isEmpty(title)
+                    ? context.getString(R.string.island_navigation_short) : title.toString();
+            String detail = TextUtils.isEmpty(text) ? headline : text.toString();
+            mNavigationItem = new Item(KEY_NAVIGATION, 3, headline, detail, false,
+                    null, n.contentIntent);
+            refresh();
+            return;
+        }
+        if (ongoing && "com.android.systemui".equals(sbn.getPackageName())
+                && isScreenRecording(title, text)) {
+            mScreenRecordKey = sbn.getKey();
+            String recording = context.getString(R.string.island_screen_record);
+            mScreenRecordItem = new Item(KEY_SCREEN_RECORD, 4,
+                    context.getString(R.string.island_screen_record_short), recording, false);
+            refresh();
+            return;
+        }
+
+        if (!prefs().get(LauncherPrefs.ISLAND_NOTIFICATIONS)) {
+            return;
+        }
+        if ((n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) {
+            return;
+        }
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
             return;
         }
@@ -774,6 +838,37 @@ public final class DynamicIslandController {
         mHandler.removeCallbacks(mRefreshTransient);
         mHandler.postDelayed(mRefreshTransient, NOTIFICATION_SHOW_MS + 50L);
         refresh();
+    }
+
+    private void onNotificationRemoved(StatusBarNotification sbn) {
+        String key = sbn.getKey();
+        if (key != null && key.equals(mNavigationKey)) {
+            mNavigationItem = null;
+            mNavigationKey = null;
+            refresh();
+        } else if (key != null && key.equals(mScreenRecordKey)) {
+            mScreenRecordItem = null;
+            mScreenRecordKey = null;
+            refresh();
+        }
+    }
+
+    /** The system's screen recording indicator, matched on its text. */
+    private static boolean isScreenRecording(CharSequence title, CharSequence text) {
+        String combined = (TextUtils.isEmpty(title) ? "" : title + " ")
+                + (TextUtils.isEmpty(text) ? "" : text.toString());
+        return combined.toLowerCase(Locale.ROOT).contains("screen record");
+    }
+
+    /** Fast charging is inferred from the charge current, which is public on all devices. */
+    private void updateFastCharging() {
+        BatteryManager bm = mRoot.getContext().getSystemService(BatteryManager.class);
+        if (bm == null || !mCharging) {
+            mFastCharging = false;
+            return;
+        }
+        long microamps = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        mFastCharging = Math.abs(microamps) >= FAST_CHARGE_MICROAMPS;
     }
 
     private static String appLabel(Context context, String pkg) {

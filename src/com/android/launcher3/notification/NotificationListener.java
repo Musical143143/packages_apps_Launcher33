@@ -263,6 +263,7 @@ public class NotificationListener extends NotificationListenerService {
     public void onNotificationRemoved(final StatusBarNotification sbn) {
         if (sbn != null) {
             mWorkerHandler.obtainMessage(MSG_NOTIFICATION_REMOVED, sbn).sendToTarget();
+            com.android.launcher3.island.IslandNotificationBridge.onRemoved(sbn);
         }
     }
 

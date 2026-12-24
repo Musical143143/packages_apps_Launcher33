@@ -284,6 +284,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val ISLAND_CALLS = backedUpItem("pref_island_calls", true)
         @JvmField val ISLAND_NOTIFICATIONS = backedUpItem("pref_island_notifications", true)
         @JvmField val ISLAND_BLUETOOTH = backedUpItem("pref_island_bluetooth", true)
+        @JvmField val ISLAND_NAVIGATION = backedUpItem("pref_island_navigation", true)
+        @JvmField val ISLAND_SCREEN_RECORD = backedUpItem("pref_island_screen_record", true)
         @JvmField val ISLAND_SIZE = backedUpItem("pref_island_size", "medium")
         @JvmField val ISLAND_POSITION = backedUpItem("pref_island_position", "normal")
         @JvmField val ISLAND_CORNER = backedUpItem("pref_island_corner", "default")
