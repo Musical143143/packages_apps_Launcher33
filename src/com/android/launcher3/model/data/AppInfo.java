@@ -77,6 +77,12 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
      */
     public int uid = -1;
 
+    /** Platform category from the manifest, one of {@code ApplicationInfo.CATEGORY_*}. */
+    public int appCategory = android.content.pm.ApplicationInfo.CATEGORY_UNDEFINED;
+
+    /** Epoch millis at which the package was first installed, or 0 if unknown. */
+    public long firstInstallTime;
+
     public AppInfo() {
         itemType = LauncherSettings.Favorites.ITEM_TYPE_APPLICATION;
     }
@@ -108,6 +114,8 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
             runtimeStatusFlags |= FLAG_DISABLED_QUIET_USER;
         }
         uid = info.getApplicationInfo().uid;
+        appCategory = info.getApplicationInfo().category;
+        firstInstallTime = info.getFirstInstallTime();
         updateRuntimeFlagsForActivityTarget(
                 this, info, cachedUserInfo.getIconInfo(), apiWrapper, pmHelper, automationRepo);
     }
@@ -118,6 +126,8 @@ public class AppInfo extends ItemInfoWithIcon implements WorkspaceItemFactory {
         title = Utilities.trim(info.title);
         intent = new Intent(info.intent);
         uid = info.uid;
+        appCategory = info.appCategory;
+        firstInstallTime = info.firstInstallTime;
     }
 
     @VisibleForTesting

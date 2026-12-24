@@ -159,6 +159,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     protected View mBottomSheetBackground;
     protected RecyclerViewFastScroller mFastScroller;
     private ConstraintLayout mFastScrollLetterLayout;
+    // "All | Categories" toggle and the Categories page it switches to.
+    private AllAppsModeToggle mModeToggle;
+    private AllAppsCategoriesView mCategoriesView;
+    private boolean mShowCategories;
 
     /**
      * View that defines the search box. Result is rendered inside {@link #mSearchRecyclerView}.
@@ -295,6 +299,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mSearchRecyclerView = findViewById(R.id.search_results_list_view);
         mFastScroller = findViewById(R.id.fast_scroller);
         mFastScroller.setPopupView(findViewById(R.id.fast_scroller_popup));
+        mModeToggle = findViewById(R.id.all_apps_mode_toggle);
+        mModeToggle.setOnModeChangedListener(this::setShowCategories);
+        mCategoriesView = findViewById(R.id.all_apps_categories_view);
         mFastScrollLetterLayout = findViewById(R.id.scroll_letter_layout);
         setClipChildren(false);
 
@@ -453,6 +460,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             return;
         }
         mFastScroller.setVisibility(goingToSearch ? INVISIBLE : VISIBLE);
+        applyModeVisibility(goingToSearch);
         if (goingToSearch) {
             // Fade out the button to pause work apps.
             mWorkManager.onActivePageChanged(SEARCH);
@@ -527,6 +535,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
      * @param clearScrim Whether to clear the all apps scrim.
      */
     public void reset(boolean animate, boolean exitSearch, boolean clearScrim) {
+        // Each time the drawer is reset, return to the alphabetical "All" list.
+        setShowCategories(false);
         // Scroll Main and Work RV to top. Search RV is done in `resetSearch`.
         for (int i = 0; i < mAH.size(); i++) {
             if (i != SEARCH && mAH.get(i).mRecyclerView != null) {
@@ -851,6 +861,15 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         } else {
             layoutBelowSearchContainer(mHeader, false /* includeTabsMargin */);
         }
+
+        if (mModeToggle != null
+                && mHeader.getLayoutParams() instanceof RelativeLayout.LayoutParams headerParams) {
+            // The header sits under the mode toggle, which is pinned under the search bar.
+            headerParams.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
+            headerParams.removeRule(RelativeLayout.BELOW);
+            headerParams.addRule(RelativeLayout.BELOW, R.id.all_apps_mode_toggle);
+            applyModeToggleOffset();
+        }
     }
 
     /**
@@ -1123,6 +1142,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @VisibleForTesting
     public void onAppsUpdated() {
         Log.d(TAG, "onAppsUpdated; number of apps: " + mAllAppsStore.getApps().length);
+        if (mCategoriesView != null) {
+            mCategoriesView.setApps(mAllAppsStore.getApps());
+        }
         initProfileStatus();
         if (!isSearching()) {
             rebindAdapters();
@@ -1327,6 +1349,54 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
     }
 
+    /** Switches between the alphabetical "All" list and the "Categories" page. */
+    void setShowCategories(boolean showCategories) {
+        if (mShowCategories == showCategories) {
+            return;
+        }
+        mShowCategories = showCategories;
+        if (mModeToggle != null) {
+            mModeToggle.setShowCategories(showCategories);
+        }
+        updateSearchResultsVisibility();
+    }
+
+    /**
+     * Shows the toggle and the Categories page, or the list area, for the current mode. The
+     * toggle and Categories page are hidden while searching.
+     */
+    private void applyModeVisibility(boolean searching) {
+        if (mModeToggle == null || mCategoriesView == null) {
+            return;
+        }
+        boolean categories = mShowCategories && !searching;
+        mModeToggle.setVisibility(searching ? GONE : VISIBLE);
+        mCategoriesView.setVisibility(categories ? VISIBLE : GONE);
+        if (!categories) {
+            mCategoriesView.hideCategory();
+        }
+        if (categories) {
+            mHeader.setVisibility(GONE);
+            getAppsRecyclerViewContainer().setVisibility(GONE);
+            mFastScroller.setVisibility(GONE);
+        } else if (!searching) {
+            mFastScroller.setVisibility(VISIBLE);
+        }
+    }
+
+    /**
+     * Pads the Main and Work lists so their content starts below the mode toggle. The header is
+     * laid out below the toggle, so the list padding must include the toggle's height too.
+     */
+    private void applyModeToggleOffset() {
+        int offset = getResources().getDimensionPixelSize(R.dimen.all_apps_mode_toggle_total_height);
+        for (int i = AdapterHolder.MAIN; i <= AdapterHolder.WORK; i++) {
+            AdapterHolder adapterHolder = mAH.get(i);
+            adapterHolder.mPadding.top += offset;
+            adapterHolder.applyPadding();
+        }
+    }
+
     protected void updateSearchResultsVisibility() {
         if (isSearching()) {
             getSearchRecyclerView().setVisibility(VISIBLE);
@@ -1337,6 +1407,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             getAppsRecyclerViewContainer().setVisibility(VISIBLE);
             mHeader.setVisibility(VISIBLE);
         }
+        applyModeVisibility(isSearching());
         if (mHeader.isSetUp()) {
             mHeader.setActiveRV(getCurrentPage());
         }

@@ -27,6 +27,15 @@
         layout="@layout/all_apps_rv_layout"
         android:visibility="gone" />
 
+    <!-- "Categories" page; sits under the mode toggle and is shown only in that mode. -->
+    <com.android.launcher3.allapps.AllAppsCategoriesView
+        android:id="@+id/all_apps_categories_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_below="@id/all_apps_mode_toggle"
+        android:visibility="gone" />
+
     <com.android.launcher3.allapps.FloatingHeaderView
         android:id="@+id/all_apps_header"
         android:layout_width="match_parent"
@@ -42,6 +51,16 @@
         <include layout="@layout/all_apps_personal_work_tabs" />
 
     </com.android.launcher3.allapps.FloatingHeaderView>
+
+    <!-- "All | Categories" toggle, pinned under the search bar. Drawn above the header. -->
+    <com.android.launcher3.allapps.AllAppsModeToggle
+        android:id="@+id/all_apps_mode_toggle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/search_container_all_apps"
+        android:layout_marginStart="@dimen/all_apps_mode_toggle_horizontal_margin"
+        android:layout_marginEnd="@dimen/all_apps_mode_toggle_horizontal_margin"
+        android:layout_marginTop="@dimen/all_apps_mode_toggle_margin_top" />
 
     <include layout="@layout/all_apps_fast_scroller" />
 </merge>

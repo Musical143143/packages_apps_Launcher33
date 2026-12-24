@@ -152,6 +152,11 @@
     <dimen name="all_apps_tabs_focus_border">3dp</dimen>
     <dimen name="all_apps_tabs_focus_padding">2dp</dimen>
     <dimen name="all_apps_tabs_margin_top">8dp</dimen>
+    <!-- "All | Categories" toggle under the app drawer search bar. -->
+    <dimen name="all_apps_mode_toggle_horizontal_margin">16dp</dimen>
+    <dimen name="all_apps_mode_toggle_margin_top">8dp</dimen>
+    <!-- Toggle height (pill plus padding) plus its top margin; list content is offset by this. -->
+    <dimen name="all_apps_mode_toggle_total_height">52dp</dimen>
     <dimen name="all_apps_divider_height">2dp</dimen>
     <dimen name="all_apps_divider_width">128dp</dimen>
     <dimen name="all_apps_content_fade_in_offset">150dp</dimen>

@@ -849,4 +849,18 @@
     <string name="delete_screen_body_confirmation">Confirm or cancel.</string>
     <string name="delete_screen_cancel">Cancel</string>
     <string name="delete_screen_confirm">Confirm</string>
+    <!-- App drawer: All / Categories toggle and category names. -->
+    <string name="all_apps_mode_all">All</string>
+    <string name="all_apps_mode_categories">Categories</string>
+    <string name="all_apps_recently_installed">Recently installed</string>
+    <string name="all_apps_category_social">Social</string>
+    <string name="all_apps_category_tools">Tools</string>
+    <string name="all_apps_category_photography">Photography</string>
+    <string name="all_apps_category_entertainment">Entertainment</string>
+    <string name="all_apps_category_shopping_food">Shopping &amp; food</string>
+    <string name="all_apps_category_travel">Travel</string>
+    <string name="all_apps_category_office">Office</string>
+    <string name="all_apps_category_finance">Finance</string>
+    <string name="all_apps_category_education">Education</string>
+    <string name="all_apps_category_other">Other</string>
 </resources>
