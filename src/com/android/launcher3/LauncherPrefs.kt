@@ -280,6 +280,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val ISLAND_CHARGING = backedUpItem("pref_island_charging", true)
         @JvmField val ISLAND_ALARM = backedUpItem("pref_island_alarm", true)
         @JvmField val ISLAND_CLIPBOARD = backedUpItem("pref_island_clipboard", true)
+        @JvmField val ISLAND_MEDIA = backedUpItem("pref_island_media", true)
         @JvmField val APP_ANIMATION_STYLE = backedUpItem("pref_app_animation_style", "default")
         @JvmField val CLOCK_HOUR_COLOR_CUSTOM = backedUpItem("pref_clock_hour_color_custom", "#FF3B30")
         @JvmField val WORKSPACE_LOCK = backedUpItem("pref_workspace_lock", false)

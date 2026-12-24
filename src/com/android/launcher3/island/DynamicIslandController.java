@@ -21,6 +21,7 @@ import android.animation.LayoutTransition;
 import android.animation.ValueAnimator;
 import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -40,10 +41,13 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.android.launcher3.LauncherPrefs;
 import com.android.launcher3.R;
+import com.android.launcher3.notification.NotificationListener;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -72,6 +76,8 @@ public final class DynamicIslandController {
     private static final String KEY_FULL_CHARGE = "full_charge";
     private static final String KEY_CHARGING = "charging";
     private static final String KEY_ALARM = "alarm";
+    private static final String KEY_MEDIA = "media";
+    private static final String KEY_MEDIA_HINT = "media_hint";
     private static final long CLIPBOARD_SHOW_MS = 4000L;
     private static final long FULL_CHARGE_SHOW_MS = 5000L;
     private static final long BASE_TRANSITION_MS = 380L;
@@ -81,6 +87,12 @@ public final class DynamicIslandController {
     private final TextView mDetail;
     private final TextView mExtra;
     private final View mControls;
+    private final View mMediaRow;
+    private final ImageView mArt;
+    private final TextView mMediaTitle;
+    private final ProgressBar mProgress;
+    private final ImageView mBtnPlay;
+    private final IslandMediaSource mMedia;
     private final GradientDrawable mBackground;
     private final GestureDetector mGestures;
     private final LayoutTransition mLayoutTransition = new LayoutTransition();
@@ -148,6 +160,16 @@ public final class DynamicIslandController {
         mDetail = root.findViewById(R.id.dynamic_island_detail);
         mExtra = root.findViewById(R.id.dynamic_island_extra);
         mControls = root.findViewById(R.id.dynamic_island_controls);
+        mMediaRow = root.findViewById(R.id.dynamic_island_media);
+        mArt = root.findViewById(R.id.dynamic_island_art);
+        mMediaTitle = root.findViewById(R.id.dynamic_island_media_title);
+        mProgress = root.findViewById(R.id.dynamic_island_progress);
+        mBtnPlay = root.findViewById(R.id.dynamic_island_btn_play);
+        mMedia = new IslandMediaSource(context,
+                new ComponentName(context, NotificationListener.class), this::refresh);
+        root.findViewById(R.id.dynamic_island_btn_prev).setOnClickListener(v -> mMedia.previous());
+        mBtnPlay.setOnClickListener(v -> mMedia.togglePlayPause());
+        root.findViewById(R.id.dynamic_island_btn_next).setOnClickListener(v -> mMedia.next());
         root.findViewById(R.id.dynamic_island_btn_alarms).setOnClickListener(v -> {
             openAlarms(context);
             collapse();
@@ -202,6 +224,9 @@ public final class DynamicIslandController {
         }
         mRunning = true;
         registerListeners();
+        if (prefs().get(LauncherPrefs.ISLAND_MEDIA)) {
+            mMedia.start();
+        }
         handleBattery(readStickyBattery());
         refresh();
         scheduleNextMinute();
@@ -214,6 +239,7 @@ public final class DynamicIslandController {
         mHandler.removeCallbacks(mAutoCollapse);
         mHandler.removeCallbacks(mRefreshTransient);
         unregisterListeners();
+        mMedia.stop();
         removeScrim();
         mMode = Mode.COMPACT;
         applyCorners(mCompactRadius);
@@ -233,9 +259,20 @@ public final class DynamicIslandController {
         }
         if (mMode == Mode.COMPACT) {
             setMode(Mode.EXPANDED);
-        } else {
-            scheduleAutoCollapse();
+            return;
         }
+        Item active = activeItem();
+        if (active != null && KEY_MEDIA_HINT.equals(active.key)) {
+            startSafely(mRoot.getContext(), new Intent(
+                    android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            collapse();
+            return;
+        }
+        scheduleAutoCollapse();
+    }
+
+    private Item activeItem() {
+        return mActiveIndex < mLastItems.size() ? mLastItems.get(mActiveIndex) : null;
     }
 
     private void onIslandLongPress() {
@@ -408,6 +445,14 @@ public final class DynamicIslandController {
         mHandler.postDelayed(mMinuteTick, delay);
     }
 
+    private void bindMediaRow() {
+        mMediaTitle.setText(mMedia.title());
+        mArt.setImageBitmap(mMedia.art());
+        mBtnPlay.setImageResource(mMedia.isPlaying()
+                ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
+        mProgress.setProgress(mMedia.progressPerMille());
+    }
+
     private void refresh() {
         if (!mRunning) {
             return;
@@ -441,7 +486,12 @@ public final class DynamicIslandController {
         mExtra.setText(batteryText(context));
 
         boolean expanded = mMode != Mode.COMPACT;
-        mDetail.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        boolean mediaShown = expanded && active != null && KEY_MEDIA.equals(active.key);
+        mMediaRow.setVisibility(mediaShown ? View.VISIBLE : View.GONE);
+        if (mediaShown) {
+            bindMediaRow();
+        }
+        mDetail.setVisibility(expanded && !mediaShown ? View.VISIBLE : View.GONE);
         mExtra.setVisibility(expanded && mExtra.getText().length() > 0
                 ? View.VISIBLE : View.GONE);
         mControls.setVisibility(mMode == Mode.CONTROLS ? View.VISIBLE : View.GONE);
@@ -468,6 +518,17 @@ public final class DynamicIslandController {
                 String pct = context.getString(R.string.island_activity_charging,
                         mBatteryPercent);
                 out.add(new Item(KEY_CHARGING, 2, pct, pct, false));
+            }
+        }
+        if (prefs.get(LauncherPrefs.ISLAND_MEDIA)) {
+            if (mMedia.isActive()) {
+                String artist = mMedia.artist();
+                out.add(new Item(KEY_MEDIA, 2, mMedia.title(),
+                        artist == null || artist.isEmpty() ? mMedia.title() : artist, false));
+            } else if (mMedia.accessDenied()) {
+                out.add(new Item(KEY_MEDIA_HINT, 0,
+                        context.getString(R.string.island_media_hint_short),
+                        context.getString(R.string.island_media_hint), false));
             }
         }
         if (prefs.get(LauncherPrefs.ISLAND_ALARM)) {

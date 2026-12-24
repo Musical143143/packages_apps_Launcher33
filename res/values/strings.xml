@@ -978,6 +978,12 @@
     <string name="island_charging_title">Charging activity</string>
     <string name="island_alarm_title">Alarm activity</string>
     <string name="island_clipboard_title">Clipboard activity</string>
+    <string name="island_media_title">Media controls</string>
+    <string name="island_media_hint_short">Media</string>
+    <string name="island_media_hint">Allow notification access for media controls</string>
+    <string name="island_media_previous">Previous</string>
+    <string name="island_media_play_pause">Play or pause</string>
+    <string name="island_media_next">Next</string>
     <string-array name="island_anim_speed_entries">
         <item>Slow</item>
         <item>Normal</item>
