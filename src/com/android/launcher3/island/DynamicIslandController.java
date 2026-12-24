@@ -25,6 +25,9 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.graphics.Rect;
+import android.view.DisplayCutout;
+import android.view.WindowInsets;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.content.BroadcastReceiver;
@@ -170,6 +173,10 @@ public final class DynamicIslandController {
     private long mRevealUntil;
     private final Runnable mRehide = this::refresh;
     private android.os.CancellationSignal mRevealSignal;
+    /** Top margin in px from the Position setting, used when no camera cutout is found. */
+    private int mPresetTopPx;
+    private final View.OnLayoutChangeListener mCutoutLayoutListener =
+            (v, l, t, r, b, ol, ot, or, ob) -> applyCutoutFit();
     private final View mMediaRow;
     private final ImageView mArt;
     private final TextView mMediaTitle;
@@ -354,6 +361,8 @@ public final class DynamicIslandController {
             mMedia.start();
         }
         IslandNotificationBridge.addListener(mNotifListener);
+        mRoot.removeOnLayoutChangeListener(mCutoutLayoutListener);
+        mRoot.addOnLayoutChangeListener(mCutoutLayoutListener);
         applyStyle();
         handleBattery(readStickyBattery());
         refresh();
@@ -491,6 +500,104 @@ public final class DynamicIslandController {
         if (mRevealSignal != null) {
             mRevealSignal.cancel();
             mRevealSignal = null;
+        }
+    }
+
+    /** Finds the camera cutout that sits at the top of the screen, or null when there is none. */
+    private Rect findTopCutout() {
+        WindowInsets insets = mRoot.getRootWindowInsets();
+        if (insets == null) {
+            return null;
+        }
+        DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout == null) {
+            return null;
+        }
+        Rect best = null;
+        for (Rect r : cutout.getBoundingRects()) {
+            if (r.isEmpty() || r.centerY() > mRoot.getRootView().getHeight() / 3) {
+                continue;
+            }
+            if (best == null || r.centerY() < best.centerY()) {
+                best = r;
+            }
+        }
+        return best;
+    }
+
+    private static int parseOffsetDp(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Centers the island on the camera cutout (when one is found and fit is enabled), sizes the
+     * idle pill to cover it, and applies the user's horizontal and vertical fine-tune offsets.
+     */
+    private void applyCutoutFit() {
+        ViewGroup.LayoutParams lp = mRoot.getLayoutParams();
+        if (!(lp instanceof ViewGroup.MarginLayoutParams) || !(mRoot.getParent() instanceof View)) {
+            return;
+        }
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) lp;
+        LauncherPrefs p = prefs();
+        float offX = parseOffsetDp(p.get(LauncherPrefs.ISLAND_OFFSET_X)) * mDensity;
+        float offY = parseOffsetDp(p.get(LauncherPrefs.ISLAND_OFFSET_Y)) * mDensity;
+        Rect cutout = p.get(LauncherPrefs.ISLAND_CUTOUT_FIT) ? findTopCutout() : null;
+        android.content.res.Resources res = mRoot.getResources();
+
+        if (cutout == null) {
+            int minW = res.getDimensionPixelSize(R.dimen.dynamic_island_min_width);
+            int minH = res.getDimensionPixelSize(R.dimen.dynamic_island_min_height);
+            if (mRoot.getMinimumWidth() != minW) {
+                mRoot.setMinimumWidth(minW);
+            }
+            if (mRoot.getMinimumHeight() != minH) {
+                mRoot.setMinimumHeight(minH);
+            }
+            if (mRoot.getTranslationX() != offX) {
+                mRoot.setTranslationX(offX);
+            }
+            int top = mPresetTopPx + Math.round(offY);
+            if (margins.topMargin != top) {
+                margins.topMargin = top;
+                mRoot.setLayoutParams(margins);
+            }
+            return;
+        }
+
+        // The idle pill is at least as tall and wide as the hole, so it covers it.
+        int minH = Math.max(cutout.height() + Math.round(8 * mDensity),
+                res.getDimensionPixelSize(R.dimen.dynamic_island_min_height));
+        int minW = Math.max(cutout.width() + Math.round(24 * mDensity),
+                res.getDimensionPixelSize(R.dimen.dynamic_island_min_width));
+        if (mRoot.getMinimumHeight() != minH) {
+            mRoot.setMinimumHeight(minH);
+        }
+        if (mRoot.getMinimumWidth() != minW) {
+            mRoot.setMinimumWidth(minW);
+        }
+
+        // Layout position without the current translation, in window coordinates.
+        int[] parentLoc = new int[2];
+        ((View) mRoot.getParent()).getLocationInWindow(parentLoc);
+        float baseLeft = parentLoc[0] + mRoot.getLeft();
+        float baseTop = parentLoc[1] + mRoot.getTop();
+
+        float desiredLeft = cutout.centerX() - mRoot.getWidth() / 2f;
+        float desiredTop = cutout.centerY() - mRoot.getHeight() / 2f + offY;
+
+        float tx = desiredLeft - baseLeft + offX;
+        if (Math.abs(mRoot.getTranslationX() - tx) > 0.5f) {
+            mRoot.setTranslationX(tx);
+        }
+        int newTop = margins.topMargin + Math.round(desiredTop - baseTop);
+        if (newTop != margins.topMargin) {
+            margins.topMargin = newTop;
+            mRoot.setLayoutParams(margins);
         }
     }
 
@@ -1418,6 +1525,7 @@ public final class DynamicIslandController {
         if (lp instanceof ViewGroup.MarginLayoutParams) {
             ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) lp;
             int top = Math.round(topDp * mDensity);
+            mPresetTopPx = top;
             if (margins.topMargin != top) {
                 margins.topMargin = top;
                 mRoot.setLayoutParams(margins);
@@ -1438,6 +1546,7 @@ public final class DynamicIslandController {
 
         boolean glass = "glass".equals(p.get(LauncherPrefs.ISLAND_APPEARANCE));
         mBackground.setColor(glass ? 0xB8000000 : 0xFF000000);
+        applyCutoutFit();
     }
 
     /** Scales the island down a little while it is pressed, then back up on release. */

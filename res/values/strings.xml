@@ -982,6 +982,10 @@
     <string name="island_bluetooth_title">Bluetooth connections</string>
     <string name="island_size_title">Pill size</string>
     <string name="island_position_title">Position</string>
+    <string name="island_cutout_fit_title">Align with camera cutout</string>
+    <string name="island_cutout_fit_summary">Center the island on the camera hole and size it to cover it</string>
+    <string name="island_offset_x_title">Horizontal fine-tune</string>
+    <string name="island_offset_y_title">Vertical fine-tune</string>
     <string name="island_corner_title">Corner radius</string>
     <string name="island_appearance_title">Appearance</string>
     <string name="island_timer_title">Timer length</string>
@@ -1024,6 +1028,36 @@
         <item>small</item>
         <item>medium</item>
         <item>large</item>
+    </string-array>
+    <string-array name="island_offset_entries">
+        <item>-24 dp</item>
+        <item>-20 dp</item>
+        <item>-16 dp</item>
+        <item>-12 dp</item>
+        <item>-8 dp</item>
+        <item>-4 dp</item>
+        <item>0 dp</item>
+        <item>4 dp</item>
+        <item>8 dp</item>
+        <item>12 dp</item>
+        <item>16 dp</item>
+        <item>20 dp</item>
+        <item>24 dp</item>
+    </string-array>
+    <string-array name="island_offset_values">
+        <item>-24</item>
+        <item>-20</item>
+        <item>-16</item>
+        <item>-12</item>
+        <item>-8</item>
+        <item>-4</item>
+        <item>0</item>
+        <item>4</item>
+        <item>8</item>
+        <item>12</item>
+        <item>16</item>
+        <item>20</item>
+        <item>24</item>
     </string-array>
     <string-array name="island_position_entries">
         <item>Low</item>
