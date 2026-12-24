@@ -29,6 +29,7 @@ import com.android.launcher3.model.ModelWriterFactory
 import com.android.launcher3.model.ModelWriterFactoryImpl
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.qsb.OseCustomWidget
+import com.android.launcher3.widget.custom.ClockCustomWidget
 import com.android.launcher3.widget.custom.CustomWidget
 import com.android.launcher3.widget.custom.CustomWidgetManager.NAMED_CUSTOM_WIDGETS
 import dagger.Binds
@@ -61,6 +62,11 @@ abstract class LauncherModelModule {
     @Binds
     @IntoSet
     abstract fun bindSearchCustomWidget(impl: OseCustomWidget): CustomWidget
+
+    @Named(NAMED_CUSTOM_WIDGETS)
+    @Binds
+    @IntoSet
+    abstract fun bindClockCustomWidget(impl: ClockCustomWidget): CustomWidget
 
     companion object {
 
