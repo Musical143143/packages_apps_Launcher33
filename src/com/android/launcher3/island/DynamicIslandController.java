@@ -25,6 +25,8 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ClipboardManager;
@@ -113,6 +115,7 @@ public final class DynamicIslandController {
     private static final long BLUETOOTH_SHOW_MS = 4000L;
     private static final long TIMER_DONE_SHOW_MS = 6000L;
     private static final long GLOW_DURATION_MS = 1100L;
+    private static final long REVEAL_MS = 15000L;
     private static final String ACTION_BT_BATTERY =
             "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
     private static final String EXTRA_BT_BATTERY = "android.bluetooth.device.extra.BATTERY_LEVEL";
@@ -163,6 +166,10 @@ public final class DynamicIslandController {
     private int mCallState = TelephonyManager.CALL_STATE_IDLE;
     private long mCallStartedAt;
     private Item mLatestNotification;
+    /** Private mode: end of the current authenticated reveal, 0 when hidden. */
+    private long mRevealUntil;
+    private final Runnable mRehide = this::refresh;
+    private android.os.CancellationSignal mRevealSignal;
     private final View mMediaRow;
     private final ImageView mArt;
     private final TextView mMediaTitle;
@@ -357,6 +364,7 @@ public final class DynamicIslandController {
     public void pause() {
         mRunning = false;
         cancelGlow();
+        cancelReveal();
         mHandler.removeCallbacks(mMinuteTick);
         mHandler.removeCallbacks(mAutoCollapse);
         mHandler.removeCallbacks(mRefreshTransient);
@@ -399,6 +407,10 @@ public final class DynamicIslandController {
                     requestPhonePermission();
                     return;
                 case KEY_NOTIFICATION:
+                    if (isMasked()) {
+                        requestReveal();
+                        return;
+                    }
                     openNotification(active);
                     return;
                 case KEY_NAVIGATION:
@@ -421,6 +433,65 @@ public final class DynamicIslandController {
             }
         }
         scheduleAutoCollapse();
+    }
+
+    /** True while private mode hides notification and media text. */
+    private boolean isMasked() {
+        return prefs().get(LauncherPrefs.ISLAND_PRIVATE)
+                && System.currentTimeMillis() >= mRevealUntil;
+    }
+
+    /** Hides the sender, text and app icon of a notification in private mode. */
+    private static Item maskedNotification(Context context, Item item) {
+        return new Item(item.key, item.priority,
+                context.getString(R.string.island_private_notification),
+                context.getString(R.string.island_private_hidden),
+                item.dismissible, null, item.intent);
+    }
+
+    /** Asks for fingerprint or device credential, then reveals hidden text for a short time. */
+    private void requestReveal() {
+        if (!mRunning || mRevealSignal != null) {
+            return;
+        }
+        final Context context = mRoot.getContext();
+        mRevealSignal = new android.os.CancellationSignal();
+        BiometricPrompt prompt = new BiometricPrompt.Builder(context)
+                .setTitle(context.getString(R.string.island_private_reveal_title))
+                .setSubtitle(context.getString(R.string.island_private_reveal_subtitle))
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                .build();
+        prompt.authenticate(mRevealSignal, context.getMainExecutor(),
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(
+                            BiometricPrompt.AuthenticationResult result) {
+                        mRevealSignal = null;
+                        if (!mRunning) {
+                            return;
+                        }
+                        mRevealUntil = System.currentTimeMillis() + REVEAL_MS;
+                        mHandler.removeCallbacks(mRehide);
+                        mHandler.postDelayed(mRehide, REVEAL_MS + 50L);
+                        refresh();
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        mRevealSignal = null;
+                    }
+                });
+    }
+
+    /** Re-hides private text and drops any pending authentication prompt. */
+    private void cancelReveal() {
+        mRevealUntil = 0L;
+        mHandler.removeCallbacks(mRehide);
+        if (mRevealSignal != null) {
+            mRevealSignal.cancel();
+            mRevealSignal = null;
+        }
     }
 
     private void openNotification(Item item) {
@@ -623,8 +694,13 @@ public final class DynamicIslandController {
     }
 
     private void bindMediaRow() {
-        mMediaTitle.setText(mMedia.title());
-        mArt.setImageBitmap(mMedia.art());
+        if (isMasked()) {
+            mMediaTitle.setText(mRoot.getContext().getString(R.string.island_private_media));
+            mArt.setImageBitmap(null);
+        } else {
+            mMediaTitle.setText(mMedia.title());
+            mArt.setImageBitmap(mMedia.art());
+        }
         mBtnPlay.setImageResource(mMedia.isPlaying()
                 ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
         mProgress.setProgress(mMedia.progressPerMille());
@@ -716,7 +792,8 @@ public final class DynamicIslandController {
             }
         }
         if (mLatestNotification != null && isTransientActive(KEY_NOTIFICATION, nowMs)) {
-            out.add(mLatestNotification);
+            out.add(isMasked() ? maskedNotification(context, mLatestNotification)
+                    : mLatestNotification);
         }
         if (prefs.get(LauncherPrefs.ISLAND_CALLS)) {
             if (mCallState == TelephonyManager.CALL_STATE_RINGING) {
@@ -762,8 +839,13 @@ public final class DynamicIslandController {
         if (prefs.get(LauncherPrefs.ISLAND_MEDIA)) {
             if (mMedia.isActive()) {
                 String artist = mMedia.artist();
-                out.add(new Item(KEY_MEDIA, 2, mMedia.title(),
-                        artist == null || artist.isEmpty() ? mMedia.title() : artist, false));
+                if (isMasked()) {
+                    String hidden = context.getString(R.string.island_private_media);
+                    out.add(new Item(KEY_MEDIA, 2, hidden, hidden, false));
+                } else {
+                    out.add(new Item(KEY_MEDIA, 2, mMedia.title(),
+                            artist == null || artist.isEmpty() ? mMedia.title() : artist, false));
+                }
             } else if (mMedia.accessDenied()) {
                 out.add(new Item(KEY_MEDIA_HINT, 0,
                         context.getString(R.string.island_media_hint_short),

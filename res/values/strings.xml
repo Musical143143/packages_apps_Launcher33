@@ -1008,6 +1008,13 @@
     <string name="island_screen_record">Screen recording is on</string>
     <string name="island_fast_charging">Fast charging · %1$d%%</string>
     <string name="island_glow_title">Notification glow</string>
+    <string name="island_private_title">Private notifications</string>
+    <string name="island_private_summary">Hide notification and media text until you confirm with fingerprint or device PIN</string>
+    <string name="island_private_notification">Notification</string>
+    <string name="island_private_hidden">Hidden · tap to reveal</string>
+    <string name="island_private_media">••••</string>
+    <string name="island_private_reveal_title">Show notification</string>
+    <string name="island_private_reveal_subtitle">Confirm it's you to show it for 15 seconds</string>
     <string-array name="island_size_entries">
         <item>Small</item>
         <item>Medium</item>

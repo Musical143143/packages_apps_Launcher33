@@ -287,6 +287,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val ISLAND_NAVIGATION = backedUpItem("pref_island_navigation", true)
         @JvmField val ISLAND_SCREEN_RECORD = backedUpItem("pref_island_screen_record", true)
         @JvmField val ISLAND_GLOW = backedUpItem("pref_island_glow", true)
+        @JvmField val ISLAND_PRIVATE = backedUpItem("pref_island_private", false)
         @JvmField val ISLAND_SIZE = backedUpItem("pref_island_size", "medium")
         @JvmField val ISLAND_POSITION = backedUpItem("pref_island_position", "normal")
         @JvmField val ISLAND_CORNER = backedUpItem("pref_island_corner", "default")
