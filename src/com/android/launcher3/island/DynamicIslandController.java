@@ -175,6 +175,8 @@ public final class DynamicIslandController {
     private android.os.CancellationSignal mRevealSignal;
     /** Top margin in px from the Position setting, used when no camera cutout is found. */
     private int mPresetTopPx;
+    /** Height of the island in its compact state; the cutout alignment anchors to this. */
+    private int mCompactHeightPx;
     private final View.OnLayoutChangeListener mCutoutLayoutListener =
             (v, l, t, r, b, ol, ot, or, ob) -> applyCutoutFit();
     private final View mMediaRow;
@@ -588,7 +590,12 @@ public final class DynamicIslandController {
         float baseTop = parentLoc[1] + mRoot.getTop();
 
         float desiredLeft = cutout.centerX() - mRoot.getWidth() / 2f;
-        float desiredTop = cutout.centerY() - mRoot.getHeight() / 2f + offY;
+        // Anchor to the compact height so expanding grows the pill downward instead of shifting it.
+        if (mMode == Mode.COMPACT && mRoot.getHeight() > 0) {
+            mCompactHeightPx = mRoot.getHeight();
+        }
+        float anchorH = mCompactHeightPx > 0 ? mCompactHeightPx : mRoot.getHeight();
+        float desiredTop = cutout.centerY() - anchorH / 2f + offY;
 
         float tx = desiredLeft - baseLeft + offX;
         if (Math.abs(mRoot.getTranslationX() - tx) > 0.5f) {
