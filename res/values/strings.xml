@@ -983,6 +983,8 @@
     <string name="island_size_title">Pill size</string>
     <string name="island_position_title">Position</string>
     <string name="icon_pack_title">Icon pack</string>
+    <string name="compact_search_hint">Search apps, contacts, settings</string>
+    <string name="compact_search_all_apps">Open all apps</string>
     <string name="icon_pack_summary">Use drawables from an installed icon pack</string>
     <string name="icon_pack_system">System icons</string>
     <string name="island_cutout_fit_title">Align with camera cutout</string>

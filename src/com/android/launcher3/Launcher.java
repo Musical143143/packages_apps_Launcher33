@@ -134,6 +134,7 @@ import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
 
+import com.android.launcher3.allapps.search.CompactSearchPanel;
 import com.android.launcher3.island.DynamicIslandController;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup;
@@ -346,6 +347,7 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Thunk
     Hotseat mHotseat;
     private DynamicIslandController mDynamicIsland;
+    private CompactSearchPanel mCompactSearch;
 
     private DropTargetBar mDropTargetBar;
 
@@ -1279,9 +1281,17 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Home-screen search pill: opens the app drawer and focuses its search box.
         View homeSearchPill = mDragLayer.findViewById(R.id.home_search_pill);
         if (homeSearchPill != null) {
-            homeSearchPill.setOnClickListener(v -> {
+            // Compact universal search above the pill; "All apps" in it opens the drawer as before.
+            mCompactSearch = new CompactSearchPanel(this, mDragLayer, () -> {
                 getStateManager().goToState(ALL_APPS, true /* animated */);
                 getAppsView().getSearchUiManager().focusSearchField();
+            });
+            homeSearchPill.setOnClickListener(v -> {
+                if (mCompactSearch.isShowing()) {
+                    mCompactSearch.hide();
+                } else {
+                    mCompactSearch.show(v);
+                }
             });
             // Keep the pill just above the dock icons, whatever the phone's dock height is.
             mHotseat.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
