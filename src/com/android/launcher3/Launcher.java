@@ -1252,6 +1252,9 @@ public class Launcher extends StatefulActivity<LauncherState>
                 getStateManager().goToState(ALL_APPS, true /* animated */);
                 getAppsView().getSearchUiManager().focusSearchField();
             });
+            // Keep the pill just above the dock icons, whatever the phone's dock height is.
+            mHotseat.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                    updateHomeSearchPillPosition());
         }
 
         // Setup Apps
@@ -1489,6 +1492,30 @@ public class Launcher extends StatefulActivity<LauncherState>
             playUnlockAnimation();
         }
     };
+
+    /**
+     * Places the home-screen search pill a fixed gap above the top of the dock icons, measured
+     * from the drag layer's bottom edge, so it never overlaps the dock on any phone.
+     */
+    private void updateHomeSearchPillPosition() {
+        View pill = mDragLayer.findViewById(R.id.home_search_pill);
+        if (pill == null || mHotseat == null || mHotseat.getShortcutsAndWidgets() == null
+                || mDragLayer.getHeight() == 0) {
+            return;
+        }
+        int[] dockLocation = new int[2];
+        int[] dragLocation = new int[2];
+        mHotseat.getShortcutsAndWidgets().getLocationInWindow(dockLocation);
+        mDragLayer.getLocationInWindow(dragLocation);
+        int dockTopInDrag = dockLocation[1] - dragLocation[1];
+        int gap = getResources().getDimensionPixelSize(R.dimen.home_search_pill_dock_gap);
+        int bottomMargin = Math.max(0, mDragLayer.getHeight() - dockTopInDrag + gap);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+        if (lp.bottomMargin != bottomMargin) {
+            lp.bottomMargin = bottomMargin;
+            pill.setLayoutParams(lp);
+        }
+    }
 
     /**
      * Plays the unlock transition: the launcher content fades in while settling from a slightly
