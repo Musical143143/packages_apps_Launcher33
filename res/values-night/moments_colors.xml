@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="moments_bg">#FF000000</color>
+    <color name="moments_text">#FFFFFFFF</color>
+    <color name="moments_text_secondary">#FFCCCCCC</color>
+    <color name="moments_card">#333B3B3B</color>
+    <color name="moments_card_stroke">#FF2D2D2D</color>
+    <color name="moments_card_active">#FFFFFFFF</color>
+    <color name="moments_card_active_text">#FF141414</color>
+    <color name="moments_button">#FFFFFFFF</color>
+    <color name="moments_button_text">#FF141414</color>
+    <color name="moments_tooltip">#FF292928</color>
+    <color name="moments_accent">#FFD8FF4F</color>
+    <color name="moments_preview_border">#33666666</color>
+    <color name="moments_switch_thumb">#FF141414</color>
+    <color name="moments_switch_track">#FFD8FF4F</color>
+    <color name="moments_day_chip_text">#FFFFFFFF</color>
+</resources>

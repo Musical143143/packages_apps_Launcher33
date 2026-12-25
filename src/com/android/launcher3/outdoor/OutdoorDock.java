@@ -27,6 +27,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 
 import com.android.launcher3.R;
+import com.android.launcher3.moments.MomentsStore;
 import com.android.launcher3.util.Executors;
 import com.android.systemui.shared.system.ActivityManagerWrapper;
 import com.android.systemui.shared.system.TaskStackChangeListener;
@@ -87,11 +88,13 @@ final class OutdoorDock {
             TaskStackChangeListeners.getInstance().registerTaskStackListener(mTaskListener);
             mKeyguard.addKeyguardLockedStateListener(Executors.MAIN_EXECUTOR,
                     mKeyguardListener);
+            MomentsStore.get(mContext).addListener(mOnChanged);
             OutdoorState.get(mContext).addListener(mOnChanged);
             refreshTopTask();
         } else {
             TaskStackChangeListeners.getInstance().unregisterTaskStackListener(mTaskListener);
             mKeyguard.removeKeyguardLockedStateListener(mKeyguardListener);
+            MomentsStore.get(mContext).removeListener(mOnChanged);
             OutdoorState.get(mContext).removeListener(mOnChanged);
             detach();
         }
@@ -116,6 +119,7 @@ final class OutdoorDock {
                 && mTopPackage != null
                 && !mTopPackage.equals(mContext.getPackageName())
                 && !mKeyguard.isKeyguardLocked()
+                && MomentsStore.get(mContext).getActiveId() == null
                 && !mTopPackage.equals(mHiddenFor);
         if (show) {
             attach();

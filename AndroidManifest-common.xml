@@ -466,6 +466,43 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/outdoor_widget_info" />
         </receiver>
+        <activity
+            android:name="com.android.launcher3.moments.MomentsActivity"
+            android:label="@string/moments_title"
+            android:theme="@style/MomentsTheme"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name="com.android.launcher3.moments.MomentsTriggerReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="com.android.launcher3.moments.MomentsTileService"
+            android:label="@string/moments_title"
+            android:icon="@drawable/ic_moment_sparkle"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
     </application>
     <queries>
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
@@ -478,4 +515,5 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
 
+    <uses-permission android:name="android.permission.SET_WALLPAPER_COMPONENT" />
 </manifest>
