@@ -60,6 +60,10 @@ import static com.android.launcher3.testing.shared.TestProtocol.WALLPAPER_OPEN_A
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE;
 import static com.android.launcher3.util.window.RefreshRateTracker.getSingleFrameMs;
+import static com.android.launcher3.views.FloatingIconView.CLOSE_ICON_FADE_END;
+import static com.android.launcher3.views.FloatingIconView.CLOSE_ICON_FADE_START;
+import static com.android.launcher3.views.FloatingIconView.CLOSE_WINDOW_FADE_END;
+import static com.android.launcher3.views.FloatingIconView.CLOSE_WINDOW_FADE_START;
 import static com.android.launcher3.views.FloatingIconView.SHAPE_PROGRESS_DURATION;
 import static com.android.quickstep.util.AnimUtils.clampToDuration;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
@@ -210,10 +214,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      */
     public static final int STATUS_BAR_TRANSITION_PRE_DELAY = 96;
 
-    public static final long APP_LAUNCH_DURATION = 420;
+    // Long enough for OxygenOS's launch spring to settle.
+    public static final long APP_LAUNCH_DURATION = 320;
 
-    private static final long APP_LAUNCH_ALPHA_DURATION = 50;
-    private static final long APP_LAUNCH_ALPHA_START_DELAY = 25;
+    private static final long APP_LAUNCH_ALPHA_DURATION = 100;
+    private static final long APP_LAUNCH_ALPHA_START_DELAY = 20;
 
     public static final int ANIMATION_NAV_FADE_IN_DURATION = 266;
     public static final int ANIMATION_NAV_FADE_OUT_DURATION = 133;
@@ -264,7 +269,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     // is solved.
     private static final int TASKBAR_TO_HOME_DURATION_FAST = 300;
     private static final int TASKBAR_TO_HOME_DURATION_SLOW = 1000;
-    protected static final int CONTENT_SCALE_DURATION = 350;
+    protected static final int CONTENT_SCALE_DURATION = 320;
 
     // Cross-fade duration between App Widget and App when launching from widget.
     private static final int WIDGET_CROSSFADE_DURATION_MILLIS = 125;
@@ -274,6 +279,53 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private static final float MAX_SCRIM_ALPHA_DARK = 0.8f;
     private static final float MAX_SCRIM_ALPHA_LIGHT = 0.2f;
+
+    /**
+     * A spring of the given stiffness and damping ratio played over a fixed duration, so it can
+     * drive time based animators the way OxygenOS drives its app transitions. Values reach 1 at
+     * the end rather than asymptotically.
+     */
+    private static final class SpringInterpolator implements Interpolator {
+        private static final int TABLE_SIZE = 256;
+        private final float[] mTable = new float[TABLE_SIZE];
+
+        SpringInterpolator(double stiffness, double dampingRatio, long durationMs) {
+            double w = Math.sqrt(stiffness);
+            double seconds = durationMs / 1000.0;
+            for (int i = 0; i < TABLE_SIZE; i++) {
+                mTable[i] = (float) position(w, dampingRatio, seconds * i / (TABLE_SIZE - 1));
+            }
+            float end = mTable[TABLE_SIZE - 1];
+            for (int i = 0; i < TABLE_SIZE; i++) {
+                mTable[i] /= end;
+            }
+        }
+
+        /** The position at time {@code t} of a spring released from rest at 0 towards 1. */
+        private static double position(double w, double z, double t) {
+            if (z < 1) {
+                double wd = w * Math.sqrt(1 - z * z);
+                return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t));
+            }
+            if (z == 1) {
+                return 1 - (1 + w * t) * Math.exp(-w * t);
+            }
+            double root = Math.sqrt(z * z - 1);
+            double r1 = -w * (z - root);
+            double r2 = -w * (z + root);
+            return 1 - (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r2 - r1);
+        }
+
+        @Override
+        public float getInterpolation(float input) {
+            if (input <= 0f) return mTable[0];
+            if (input >= 1f) return mTable[TABLE_SIZE - 1];
+            float idx = input * (TABLE_SIZE - 1);
+            int lo = (int) idx;
+            float frac = idx - lo;
+            return mTable[lo] + frac * (mTable[lo + 1] - mTable[lo]);
+        }
+    }
 
     private final RunnableList mCleanupTask = new RunnableList();
     protected final QuickstepLauncher mLauncher;
@@ -334,6 +386,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     private final Interpolator mOpeningXInterpolator;
     private final Interpolator mOpeningInterpolator;
+    private final Interpolator mOpeningRadiusInterpolator;
+    private final Interpolator mContentScaleInterpolator;
+    private final Interpolator mIconAlphaInterpolator;
+    private final Interpolator mBlurInterpolator;
 
     private final SystemUiProxy mSystemUiProxy;
     private final TaskViewUtils mTaskViewUtils;
@@ -411,8 +467,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         mOpeningXInterpolator = AnimationUtils.loadInterpolator(
                 launcher, R.interpolator.app_open_x);
-        mOpeningInterpolator = AnimationUtils.loadInterpolator(
-                launcher, R.interpolator.emphasized_interpolator);
+        // OxygenOS's app launch: the window, its corners and home behind it all follow one
+        // critically damped spring, a touch quicker than its recordings so opening keeps pace with
+        // closing: three quarters of the way at 133 ms and 90% at 200 ms.
+        mOpeningInterpolator = new SpringInterpolator(400, 1, APP_LAUNCH_DURATION);
+        mOpeningRadiusInterpolator = mOpeningInterpolator;
+        mContentScaleInterpolator = new SpringInterpolator(400, 1, CONTENT_SCALE_DURATION);
+        mIconAlphaInterpolator = new SpringInterpolator(4000, 1, APP_LAUNCH_ALPHA_DURATION);
+        mBlurInterpolator = new SpringInterpolator(400, 1, (long) (APP_LAUNCH_DURATION * 0.75f));
         mLatencyTracker = LatencyTracker.getInstance(launcher);
 
         mMaxBlurRadius = res.getDimensionPixelSize(
@@ -867,7 +929,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
                 ObjectAnimator scaleAnim = ObjectAnimator.ofFloat(view, SCALE_PROPERTY, scale)
                         .setDuration(CONTENT_SCALE_DURATION);
-                scaleAnim.setInterpolator(DECELERATE_1_5);
+                scaleAnim.setInterpolator(mContentScaleInterpolator);
                 launcherAnimator.play(scaleAnim);
             });
 
@@ -1032,18 +1094,21 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         final float finalShadowRadius = appTargetsAreTranslucent ? 0 : mMaxShadowRadius;
 
         MultiValueUpdateListener listener = new MultiValueUpdateListener(mOpeningInterpolator) {
-            FloatProp mDx = new FloatProp(0, prop.dX, mOpeningXInterpolator);
+            FloatProp mDx = new FloatProp(0, prop.dX);
             FloatProp mDy = new FloatProp(0, prop.dY);
 
             FloatProp mIconScaleToFitScreen = new FloatProp(prop.initialAppIconScale,
                     prop.finalAppIconScale);
+            // The icon hands over to the window quickly, on OxygenOS's stiff alpha spring.
             FloatProp mIconAlpha = new FloatProp(prop.iconAlphaStart, 0f,
-                    clampToDuration(LINEAR, APP_LAUNCH_ALPHA_START_DELAY, APP_LAUNCH_ALPHA_DURATION,
-                            APP_LAUNCH_DURATION));
+                    clampToDuration(mIconAlphaInterpolator, APP_LAUNCH_ALPHA_START_DELAY,
+                            APP_LAUNCH_ALPHA_DURATION, APP_LAUNCH_DURATION));
 
             FloatProp mWindowRadius =
-                    new FloatProp(initialWindowRadius, getWindowCornerRadius(mLauncher));
-            FloatProp mShadowRadius = new FloatProp(0, finalShadowRadius);
+                    new FloatProp(initialWindowRadius, getWindowCornerRadius(mLauncher),
+                            mOpeningRadiusInterpolator);
+            FloatProp mShadowRadius =
+                    new FloatProp(0, finalShadowRadius, mOpeningRadiusInterpolator);
 
             FloatProp mCropRectCenterX = new FloatProp(prop.cropCenterXStart, prop.cropCenterXEnd);
             FloatProp mCropRectCenterY = new FloatProp(prop.cropCenterYStart, prop.cropCenterYEnd);
@@ -1057,8 +1122,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     NAV_FADE_IN_INTERPOLATOR, ANIMATION_DELAY_NAV_FADE_IN,
                     ANIMATION_NAV_FADE_IN_DURATION, APP_LAUNCH_DURATION));
 
-            FloatProp mBlurRadius = new FloatProp(0f, mMaxBlurRadius, DECELERATE_1_5);
-            FloatProp mBlurScrimAlpha = new FloatProp(0f, scrimAlpha, DECELERATE_1_5);
+            FloatProp mBlurRadius = new FloatProp(0f, mMaxBlurRadius, clampToDuration(
+                    mBlurInterpolator, 0, (long) (APP_LAUNCH_DURATION * 0.75f),
+                    APP_LAUNCH_DURATION));
+            FloatProp mBlurScrimAlpha = new FloatProp(0f, scrimAlpha, clampToDuration(
+                    mBlurInterpolator, 0, (long) (APP_LAUNCH_DURATION * 0.75f),
+                    APP_LAUNCH_DURATION));
 
             @Override
             public void onUpdate(float percent, boolean initOnly) {
@@ -1082,7 +1151,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     mDy = new FloatProp(0, prop.dY);
                     mIconScaleToFitScreen = new FloatProp(prop.initialAppIconScale,
                             prop.finalAppIconScale);
-                    float interpolatedPercent = getDefaultInterpolator().getInterpolation(percent);
+                    float interpolatedPercent = mOpeningInterpolator.getInterpolation(percent);
                     mCropRectHeight.value = Utilities.mapRange(interpolatedPercent,
                             prop.cropHeightStart, prop.cropHeightEnd);
                     mCropRectCenterY.value = Utilities.mapRange(interpolatedPercent,
@@ -1833,14 +1902,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             final float windowAlphaThreshold = 1f - SHAPE_PROGRESS_DURATION;
 
             RectFSpringAnim.OnUpdateListener runner = new SpringAnimRunner(targets, targetRect,
-                    closingWindowStartRectF, mLauncher, startWindowCornerRadius) {
+                    closingWindowStartRectF, mLauncher, startWindowCornerRadius,
+                    CLOSE_WINDOW_FADE_END, CLOSE_WINDOW_FADE_START) {
                 @Override
                 public void onUpdate(RectF currentRectF, float progress) {
-                    // We want the icon alpha to be 1 once this threshold is met, so that it can be
-                    // seen morphing into the icon shape. But before the threshold, we want to limit
-                    // the alpha to reduce the blur effect behind the window.
-                    float iconAlpha =
-                            Interpolators.clampToProgress(progress, 0f, windowAlphaThreshold);
+                    float iconAlpha = Interpolators.clampToProgress(
+                            progress, CLOSE_ICON_FADE_START, CLOSE_ICON_FADE_END);
                     finalFloatingIconView.update(iconAlpha, currentRectF, progress,
                             windowAlphaThreshold, getCornerRadius(progress), false);
 
@@ -2148,7 +2215,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                         new ScalingWorkspaceRevealAnim(mLauncher, rectFSpringAnim,
                                 rectFSpringAnim.getTargetRect(), true /* startImmenint */,
                                 true /* forceScalingAnimation */,
-                                !fromPredictiveBack /* playAlphaReveal */,
+                                false /* playAlphaReveal */,
                                 true /* playBlur */).getAnimators());
                 // We play StaggeredWorkspaceAnim as a part of the closing window animation.
                 playWorkspaceReveal = false;
