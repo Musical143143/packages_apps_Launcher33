@@ -40,10 +40,12 @@ import com.android.launcher3.homescreenfiles.isFileSystemItem
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.folder.FolderIcon
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
+import com.android.launcher3.widget.WidgetStack
 import javax.inject.Inject
 
 object PopupDataSource : PopupDataMapper {
@@ -174,12 +176,29 @@ class AppWidgetSystemShortcuts @Inject constructor(private val activity: Activit
             }
         }
 
+    // Takes the widget on top of a stack out of it.
+    private val removeFromStackPopupData =
+        PopupData(
+            iconResId = R.drawable.ic_remove_no_shadow,
+            labelResId = R.string.widget_stack_remove_page,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            (view as? LauncherAppWidgetHostView)?.stack?.removeShownPage()
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         if (itemInfo.itemType != ITEM_TYPE_APPWIDGET) return null
         val widgetInfo =
             (activity.content.getViewByItemId(itemInfo.id) as? AppWidgetHostView)?.appWidgetInfo
                 as? LauncherAppWidgetProviderInfo ?: return null
-        return if (widgetInfo.isReconfigurable) listOf(widgetSettingsPopupData) else null
+        return buildList {
+                if (widgetInfo.isReconfigurable) add(widgetSettingsPopupData)
+                if (itemInfo is LauncherAppWidgetInfo && WidgetStack.isStack(itemInfo.appWidgetId)) {
+                    add(removeFromStackPopupData)
+                }
+            }
+            .ifEmpty { null }
     }
 
     companion object {

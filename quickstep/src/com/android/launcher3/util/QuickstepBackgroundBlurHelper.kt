@@ -20,6 +20,7 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Path
 import android.graphics.Picture
+import android.graphics.RectF
 import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
@@ -145,7 +146,7 @@ constructor(
         }
 
         drawCrossWindowBlur(canvas, pathWrapper, view)
-        drawWorkspaceBlurForFolder(canvas, pathWrapper?.path, view)
+        drawWorkspaceBlurForFolder(canvas, pathWrapper, view)
     }
 
     override fun drawBlurForContextualMenu(
@@ -177,7 +178,10 @@ constructor(
         }
     }
 
-    private fun drawWorkspaceBlurForFolder(canvas: Canvas, path: Path?, view: View) {
+    private val glassBounds = RectF()
+
+    private fun drawWorkspaceBlurForFolder(canvas: Canvas, pathWrapper: PathWrapper?, view: View) {
+        val path = pathWrapper?.path
         val renderNode = snapshotRendererForFolder.workspaceBlurRenderNode
         if (!renderNode.hasDisplayList()) {
             return
@@ -206,8 +210,32 @@ constructor(
         renderNode.setOutline(snapshotRendererForFolder.outline)
         renderNode.setClipToOutline(true)
 
-        renderNode.setRenderEffect(
+        val blur =
             RenderEffect.createBlurEffect(folderBlurRadius, folderBlurRadius, Shader.TileMode.CLAMP)
+        val glassContext = activityContext.asContext()
+        renderNode.setRenderEffect(
+            if (LiquidGlass.isEnabled(glassContext)) {
+                // The lens sits where the folder is, in the backdrop's own coordinates.
+                if (pathWrapper != null) {
+                    glassBounds.set(pathWrapper.bounds)
+                    glassBounds.offset(view.left.toFloat(), view.top.toFloat())
+                } else {
+                    glassBounds.set(
+                        view.left.toFloat(),
+                        view.top.toFloat(),
+                        view.right.toFloat(),
+                        view.bottom.toFloat(),
+                    )
+                }
+                LiquidGlass.lensEffect(
+                    blur,
+                    glassBounds,
+                    pathWrapper?.cornerRadius ?: folderCornerRadius,
+                    glassContext.resources.displayMetrics.density,
+                )
+            } else {
+                blur
+            }
         )
         canvas.drawRenderNode(renderNode)
     }

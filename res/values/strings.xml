@@ -1164,4 +1164,6 @@
     <string name="edit_mode_wallpaper">Wallpaper &amp; style</string>
     <string name="edit_mode_layout">Layout</string>
     <string name="edit_mode_home_settings">Home settings</string>
+    <!-- Widget stacks -->
+    <string name="widget_stack_remove_page">Remove from stack</string>
 </resources>

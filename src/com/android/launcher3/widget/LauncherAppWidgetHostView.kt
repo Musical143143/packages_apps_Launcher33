@@ -20,6 +20,7 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Parcelable
 import android.os.SystemClock
@@ -117,6 +118,19 @@ open class LauncherAppWidgetHostView(context: Context) :
 
     private var shouldDelayChildPressedState = false
 
+    private lateinit var widgetStack: WidgetStack
+
+    /** Whether this is a widget stacked onto another, which handles the touches for both. */
+    var isStackPage = false
+
+    /** The widgets stacked onto this one, flipped through with a vertical swipe. */
+    val stack: WidgetStack
+        get() = widgetStack
+
+    init {
+        widgetStack = WidgetStack(this)
+    }
+
     /**
      * The scaleX and scaleY value such that the widget fits within its cellspans, scaleX = scaleY.
      */
@@ -194,6 +208,22 @@ open class LauncherAppWidgetHostView(context: Context) :
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         reapplyOnResumeUpdates = reapplyOnResumeUpdates or isDeferringUpdates()
+        // Not yet initialised while a superclass constructor is still adding views.
+        if (::widgetStack.isInitialized) {
+            widgetStack.onViewAdded(child)
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!::widgetStack.isInitialized || !widgetStack.isStacked) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val count = canvas.save()
+        widgetStack.clip(canvas)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(count)
+        widgetStack.drawIndicator(canvas)
     }
 
     override fun onViewRemoved(child: View?) {
@@ -250,6 +280,19 @@ open class LauncherAppWidgetHostView(context: Context) :
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (isStackPage) {
+            return false
+        }
+        if (stack.isStacked) {
+            if (ev.action == MotionEvent.ACTION_DOWN) {
+                // Vertical swipes flip the stack rather than opening all apps or the shade.
+                activityContext.getDragLayer().requestDisallowInterceptTouchEvent(true)
+            }
+            if (stack.onInterceptTouchEvent(ev)) {
+                longPressHelper.cancelLongPress()
+                return true
+            }
+        }
         if (Flags.enableCursorDrivenWorkflows()) {
             isLastTouchFromMouse = ev.isFromSource(InputDevice.SOURCE_MOUSE)
         }
@@ -283,12 +326,15 @@ open class LauncherAppWidgetHostView(context: Context) :
     fun beforeDragStart() {
         // If the widget is scrollable, this reverses the disallowInterceptTouchEvent request
         // made during ACTION_DOWN, allowing the DragLayer to properly take over the touch stream.
-        if (isScrollable) {
+        if (isScrollable || stack.isStacked) {
             activityContext.getDragLayer().requestDisallowInterceptTouchEvent(false)
         }
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (stack.onTouchEvent(ev)) {
+            return true
+        }
         if (Flags.enableCursorDrivenWorkflows()) {
             return onDelegateTouchEvent(ev)
         }
@@ -300,6 +346,9 @@ open class LauncherAppWidgetHostView(context: Context) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         mIsAttachedToWindow = true
+        if (!isStackPage) {
+            stack.bind()
+        }
         checkIfAutoAdvance()
     }
 
@@ -349,6 +398,9 @@ open class LauncherAppWidgetHostView(context: Context) :
                 return@any false
             }
         customTouchHandler.isScrollable = isScrollable
+        if (::widgetStack.isInitialized) {
+            widgetStack.onLayout()
+        }
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

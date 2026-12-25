@@ -31,6 +31,7 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.widget.WidgetStack
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Snackbar
@@ -112,6 +113,10 @@ constructor(
             is LauncherAppWidgetInfo -> {
                 activityContext.content.bindItemRemoved(itemInfo)
                 if (deleteFromDb) {
+                    // Widgets stacked onto this one go with it.
+                    for (id in WidgetStack.remove(activityContext.asContext(), itemInfo.appWidgetId)) {
+                        activityContext.appWidgetHolder?.deleteAppWidgetId(id)
+                    }
                     activityContext.modelWriter.deleteWidgetInfo(
                         itemInfo,
                         activityContext.appWidgetHolder,

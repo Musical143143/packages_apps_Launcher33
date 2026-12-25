@@ -40,7 +40,9 @@ import android.appwidget.AppWidgetHostView;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Insets;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -118,6 +120,7 @@ import com.android.launcher3.touch.CustomEventsTouchHandler;
 import com.android.launcher3.touch.CustomTouchDelegate;
 import com.android.launcher3.util.BlurBackgroundHelper;
 import com.android.launcher3.util.LauncherBindableItemsContainer;
+import com.android.launcher3.util.LiquidGlass;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.ActivityContext;
@@ -1999,7 +2002,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             canvas.clipPath(mClipPath.getPath());
 
             mBlurBackgroundHelper.drawFolderBlur(canvas, mClipPath, this);
-            mBackground.draw(canvas);
+            drawGlassBackground(canvas, mClipPath.getBounds(), mClipPath.getCornerRadius(),
+                    mClipPath.getPath());
 
             if (!mIsAnimatingClosed) {
                 // If animating open, clip the content to the clip path to keep in bounds.
@@ -2012,9 +2016,23 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
         } else {
             mBlurBackgroundHelper.drawFolderBlur(canvas, null, this);
-            mBackground.draw(canvas);
+            mGlassBounds.set(mBackground.getBounds());
+            drawGlassBackground(canvas, mGlassBounds, mBackground.getCornerRadius(), null);
 
             super.dispatchDraw(canvas);
+        }
+    }
+
+    private final RectF mGlassBounds = new RectF();
+
+    /** The folder's tinted surface, as a lighter veil with a lit rim under Liquid Glass. */
+    private void drawGlassBackground(Canvas canvas, RectF bounds, float radius, Path shape) {
+        boolean glass = LiquidGlass.isEnabled(getContext());
+        mBackground.setAlpha(glass ? 0x8C : 0xCC);
+        mBackground.draw(canvas);
+        if (glass) {
+            LiquidGlass.drawRim(canvas, bounds, radius, shape,
+                    getResources().getDisplayMetrics().density, 1f);
         }
     }
 
