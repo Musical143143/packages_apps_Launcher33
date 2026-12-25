@@ -722,6 +722,16 @@ public class DragController implements DragDriver.EventListener, TouchController
         return ev.getPointerId(ev.getActionIndex()) == mActivePointerId;
     }
 
+    /** Id of the pointer driving the drag. */
+    int getActivePointerId() {
+        return mActivePointerId;
+    }
+
+    /** Re-runs the drop target lookup at the last known drag position. */
+    void refreshDropTarget() {
+        handleMoveEvent(mLastTouch.x, mLastTouch.y);
+    }
+
     /**
      * Call this from a drag source view.
      */

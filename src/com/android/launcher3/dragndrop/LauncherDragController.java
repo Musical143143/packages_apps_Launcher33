@@ -46,17 +46,22 @@ public class LauncherDragController extends DragController {
     public static final String TAG = "LauncherDragController";
 
     private final FlingToDeleteHelper mFlingToDeleteHelper;
+    private final MultiDragHelper mMultiDragHelper;
     private final Launcher mLauncher;
 
     public LauncherDragController(Launcher launcher) {
         super(launcher);
         mFlingToDeleteHelper = new FlingToDeleteHelper(launcher);
+        mMultiDragHelper = new MultiDragHelper(launcher, this);
         mLauncher = launcher;
     }
 
     @Override
     protected Consumer<MotionEvent> getSecondaryEventConsumer() {
-        return mFlingToDeleteHelper::recordMotionEvent;
+        return ev -> {
+            mFlingToDeleteHelper.recordMotionEvent(ev);
+            mMultiDragHelper.onMotionEvent(ev);
+        };
     }
 
     @Override
