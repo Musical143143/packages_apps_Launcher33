@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="outdoor_dock_pill_height">64dp</dimen>
+    <dimen name="outdoor_dock_height">76dp</dimen>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="outdoor_title">Outdoor mode</string>
+    <string name="outdoor_summary">Pinned apps, louder calls and a longer screen timeout</string>
+    <string name="outdoor_use">Use Outdoor mode</string>
+    <string name="outdoor_on">On</string>
+    <string name="outdoor_off">Off</string>
+    <string name="outdoor_widget">Add Home screen widget</string>
+    <string name="outdoor_widget_added">Added</string>
+    <string name="outdoor_widget_not_added">Not added</string>
+    <string name="outdoor_widget_description">Turn Outdoor mode on or off</string>
+    <string name="outdoor_apps">Custom apps</string>
+    <string name="outdoor_apps_title">Apps on the task bar</string>
+    <string name="outdoor_apps_none">None</string>
+    <string name="outdoor_apps_max">Up to 4 apps</string>
+    <string name="outdoor_hide_in_screenshots">Hide task bar in screenshots</string>
+    <string name="outdoor_hide_in_screenshots_summary">Hide the task bar when taking screenshots, and capture only the current app.</string>
+    <string name="outdoor_enhanced_call">Enhanced call sound</string>
+    <string name="outdoor_enhanced_call_summary">When no Bluetooth device is connected, call audio will automatically play through the speaker at the maximum volume.</string>
+    <string name="outdoor_extend_timeout">Extend auto screen-off time</string>
+    <string name="outdoor_extend_timeout_summary">Turn off the screen after 5 minutes of inactivity.</string>
+    <string name="outdoor_amplifier">Sound alert amplifier</string>
+    <string name="outdoor_amplifier_summary">Notification and ringtone volumes are set to maximum to ensure you don\'t miss any notifications or incoming calls.</string>
+    <string name="outdoor_about">About Outdoor mode</string>
+    <string name="outdoor_about_text">Outdoor mode keeps the apps you reach for outside, like chat and payments, pinned on a task bar above any app. It can also route calls to the speaker at full volume, keep the screen on longer and turn alert volumes up. Everything goes back to how it was when you turn it off.</string>
+    <string name="outdoor_footer">Outdoor mode may increase power consumption. It turns off automatically when the battery is low.</string>
+    <string name="outdoor_battery_off">Outdoor mode turned off to save battery</string>
+    <string name="outdoor_menu">Task bar options</string>
+    <string name="outdoor_full_screen">Temporary full screen</string>
+    <string name="outdoor_settings">Settings</string>
+    <string name="outdoor_exit">Exit</string>
+</resources>

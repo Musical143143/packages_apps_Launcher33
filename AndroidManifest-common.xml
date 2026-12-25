@@ -414,6 +414,58 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="com.android.launcher3.outdoor.OutdoorSettings"
+            android:label="@string/outdoor_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.action.OUTDOOR_MODE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="com.android.launcher3.outdoor.OutdoorTileService"
+            android:label="@string/outdoor_title"
+            android:icon="@drawable/ic_outdoor"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name="com.android.launcher3.outdoor.OutdoorInCallService"
+            android:permission="android.permission.BIND_INCALL_SERVICE"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name="com.android.launcher3.outdoor.OutdoorWidgetProvider"
+            android:label="@string/outdoor_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/outdoor_widget_info" />
+        </receiver>
     </application>
     <queries>
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
@@ -422,4 +474,8 @@
         <intent><action android:name="com.teslacoilsw.launcher.THEME" /></intent>
         <intent><action android:name="com.gau.go.launcherex.theme" /></intent>
     </queries>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
+
 </manifest>

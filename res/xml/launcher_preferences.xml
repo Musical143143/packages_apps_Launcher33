@@ -127,6 +127,17 @@
             android:defaultValue=""
             android:persistent="true" />
 
+    <Preference
+        android:key="outdoor_mode_screen"
+        android:title="@string/outdoor_title"
+        android:summary="@string/outdoor_summary"
+        android:icon="@drawable/ic_outdoor">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.android.launcher3"
+            android:targetClass="com.android.launcher3.outdoor.OutdoorSettings" />
+    </Preference>
+
         <ListPreference
             android:key="pref_outdoor_mode"
             android:title="@string/outdoor_mode_title"
