@@ -70,6 +70,21 @@ class WidgetStack(private val host: LauncherAppWidgetHostView) {
     private var swiping = false
     private var velocity: VelocityTracker? = null
 
+    /** Whether a finger is on the stack, which pauses the auto-rotation. */
+    private var touching = false
+
+    /** The page whose dot a tap is on, or -1 when the touch isn't a dot tap. */
+    private var tapTarget = -1
+
+    /** Moves the stack on to its next page, unless a finger is on it, and runs again. */
+    private val autoRotate = Runnable {
+        if (!isStacked || !host.isAttachedToWindow) return@Runnable
+        if (!touching && !swiping) {
+            settle((position.roundToInt() + 1) % pageCount)
+        }
+        scheduleAutoRotate()
+    }
+
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     val pageCount
@@ -106,12 +121,19 @@ class WidgetStack(private val host: LauncherAppWidgetHostView) {
         positionHolder.value = saved.toFloat()
         setPosition(saved.toFloat())
         updateSizes()
+        scheduleAutoRotate()
     }
 
     private fun clearPages() {
+        host.removeCallbacks(autoRotate)
         pages.forEach { host.removeView(it) }
         pages.clear()
         position = 0f
+    }
+
+    private fun scheduleAutoRotate() {
+        host.removeCallbacks(autoRotate)
+        if (isStacked) host.postDelayed(autoRotate, AUTO_ROTATE_MS)
     }
 
     /** Tells the stacked widgets the size they're shown at, which is the host's. */
@@ -160,6 +182,9 @@ class WidgetStack(private val host: LauncherAppWidgetHostView) {
                 downX = ev.x
                 downY = ev.y
                 swiping = false
+                touching = true
+                // Dots only show while the stack is being flipped, so only then can they be tapped.
+                tapTarget = if (indicator > 0.05f) dotIndexAt(ev.x, ev.y) else -1
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().apply { addMovement(ev) }
             }
@@ -168,18 +193,50 @@ class WidgetStack(private val host: LauncherAppWidgetHostView) {
                 val dy = ev.y - downY
                 if (!swiping && abs(dy) > touchSlop && abs(dy) > abs(ev.x - downX) * 1.3f) {
                     swiping = true
+                    tapTarget = -1
                     spring.cancel()
                     startPosition = position
                     downY = ev.y
                     showIndicator()
                 }
             }
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> touching = false
         }
-        return swiping
+        return swiping || tapTarget >= 0
+    }
+
+    /** The page whose dot is under ([x], [y]), or -1 when the touch misses the dot column. */
+    private fun dotIndexAt(x: Float, y: Float): Int {
+        val centerX = host.width - 7f * density
+        if (abs(x - centerX) > 14f * density) return -1
+        val gap = 8f * density
+        val top = host.height / 2f - (pageCount - 1) * gap / 2f
+        val i = ((y - top) / gap).roundToInt()
+        return if (i in 0 until pageCount && abs(y - (top + i * gap)) <= gap / 2f) i else -1
     }
 
     fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (!swiping) return false
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            touching = false
+            scheduleAutoRotate()
+        }
+        if (!swiping) {
+            if (tapTarget < 0) return false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE ->
+                    if (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop) {
+                        tapTarget = -1
+                    }
+                MotionEvent.ACTION_UP -> {
+                    val page = tapTarget
+                    tapTarget = -1
+                    if (page >= 0) settle(page)
+                }
+                MotionEvent.ACTION_CANCEL -> tapTarget = -1
+            }
+            return true
+        }
         velocity?.addMovement(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
@@ -293,6 +350,9 @@ class WidgetStack(private val host: LauncherAppWidgetHostView) {
 
     companion object {
         private const val PREFS = "widget_stacks"
+
+        /** How long each page of a stack stays up before the next one slides in. */
+        private const val AUTO_ROTATE_MS = 4000L
 
         @Volatile private var appContext: Context? = null
 
