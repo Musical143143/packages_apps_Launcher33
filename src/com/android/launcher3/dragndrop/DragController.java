@@ -90,6 +90,13 @@ public class DragController implements DragDriver.EventListener, TouchController
     /** Coordinate for last touch event **/
     protected final Point mLastTouch = new Point();
 
+    /**
+     * Id of the pointer that drives the drag. A second finger never takes over the drag, so
+     * lifting the first finger drops the item where that finger was instead of jumping to the
+     * other finger.
+     */
+    private int mActivePointerId = MotionEvent.INVALID_POINTER_ID;
+
     protected final Point mTmpPoint = new Point();
 
     @VisibleForTesting(otherwise = VisibleForTesting.PROTECTED)
@@ -666,7 +673,12 @@ public class DragController implements DragDriver.EventListener, TouchController
             return false;
         }
 
-        Point dragLayerPos = getClampedDragLayerPos(getX(ev), getY(ev));
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mActivePointerId = ev.getPointerId(0);
+        }
+        int activeIndex = getActivePointerIndex(ev);
+        Point dragLayerPos = getClampedDragLayerPos(
+                getX(ev, activeIndex), getY(ev, activeIndex));
         mLastTouch.set(dragLayerPos.x,  dragLayerPos.y);
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             // Remember location of down touch
@@ -684,6 +696,30 @@ public class DragController implements DragDriver.EventListener, TouchController
 
     protected float getY(MotionEvent ev) {
         return ev.getY();
+    }
+
+    /** X of the pointer at [index] in [ev]. */
+    protected float getX(MotionEvent ev, int index) {
+        return ev.getX(index);
+    }
+
+    /** Y of the pointer at [index] in [ev]. */
+    protected float getY(MotionEvent ev, int index) {
+        return ev.getY(index);
+    }
+
+    /** Index in [ev] of the pointer driving the drag, or 0 when it has left the event. */
+    int getActivePointerIndex(MotionEvent ev) {
+        if (mActivePointerId == MotionEvent.INVALID_POINTER_ID) {
+            mActivePointerId = ev.getPointerId(0);
+        }
+        int index = ev.findPointerIndex(mActivePointerId);
+        return index < 0 ? 0 : index;
+    }
+
+    /** Whether the pointer lifting in [ev] is the one driving the drag. */
+    boolean isActivePointerLifting(MotionEvent ev) {
+        return ev.getPointerId(ev.getActionIndex()) == mActivePointerId;
     }
 
     /**

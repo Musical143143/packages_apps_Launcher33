@@ -208,36 +208,46 @@ public abstract class DragDriver {
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
             mSecondaryEventConsumer.accept(ev);
-            final int action = ev.getAction();
-
-            switch (action) {
-                case MotionEvent.ACTION_MOVE:
-                    mEventListener.onDriverDragMove(mDragController.getX(ev),
-                            mDragController.getY(ev));
-                    break;
-                case MotionEvent.ACTION_UP:
-                    mEventListener.onDriverDragMove(mDragController.getX(ev),
-                            mDragController.getY(ev));
-                    mEventListener.onDriverDragEnd(mDragController.getX(ev),
-                            mDragController.getY(ev));
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                    mEventListener.onDriverDragCancel();
-                    break;
-            }
-
-            return true;
+            return handleDragPointers(ev, false);
         }
 
 
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             mSecondaryEventConsumer.accept(ev);
-            final int action = ev.getAction();
+            return handleDragPointers(ev, true);
+        }
 
+        /**
+         * Drives the drag from the active pointer only. A secondary finger going down or up is
+         * left to the multi-touch helpers, and lifting the active finger drops at its position.
+         */
+        private boolean handleDragPointers(MotionEvent ev, boolean intercept) {
+            final int action = ev.getActionMasked();
+            final int index = mDragController.getActivePointerIndex(ev);
             switch (action) {
+                case MotionEvent.ACTION_MOVE:
+                    if (!intercept) {
+                        mEventListener.onDriverDragMove(
+                                mDragController.getX(ev, index), mDragController.getY(ev, index));
+                    }
+                    break;
+                case MotionEvent.ACTION_POINTER_UP:
+                    if (mDragController.isActivePointerLifting(ev)) {
+                        float x = mDragController.getX(ev, ev.getActionIndex());
+                        float y = mDragController.getY(ev, ev.getActionIndex());
+                        if (!intercept) {
+                            mEventListener.onDriverDragMove(x, y);
+                        }
+                        mEventListener.onDriverDragEnd(x, y);
+                    }
+                    break;
                 case MotionEvent.ACTION_UP:
-                    mEventListener.onDriverDragEnd(mDragController.getX(ev),
-                            mDragController.getY(ev));
+                    if (!intercept) {
+                        mEventListener.onDriverDragMove(
+                                mDragController.getX(ev, index), mDragController.getY(ev, index));
+                    }
+                    mEventListener.onDriverDragEnd(
+                            mDragController.getX(ev, index), mDragController.getY(ev, index));
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     mEventListener.onDriverDragCancel();
