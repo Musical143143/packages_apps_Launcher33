@@ -524,6 +524,7 @@ public class DragController implements DragDriver.EventListener, TouchController
 
     protected void endDrag() {
         if (isDragging()) {
+            onStackDragFinished();
             mDragDriver = null;
             boolean isDeferred = false;
             if (mDragObject.dragView != null) {
@@ -727,6 +728,24 @@ public class DragController implements DragDriver.EventListener, TouchController
         return mActivePointerId;
     }
 
+    /** The view shown while dragging, or null when no drag is running. */
+    DragView getActiveDragView() {
+        return mDragObject.dragView;
+    }
+
+    /** Called when a drag ends, by drop or cancel, before its drag view is removed. */
+    protected void onStackDragFinished() {
+    }
+
+    /** Whether a drop on [dropTarget] is valid for everything being dragged. */
+    protected boolean acceptsDropWithStack(DropTarget dropTarget) {
+        return true;
+    }
+
+    /** Called right after the dragged item has been dropped on [dropTarget]. */
+    protected void onAfterDrop(DropTarget dropTarget) {
+    }
+
     /** Re-runs the drop target lookup at the last known drag position. */
     void refreshDropTarget() {
         handleMoveEvent(mLastTouch.x, mLastTouch.y);
@@ -883,11 +902,13 @@ public class DragController implements DragDriver.EventListener, TouchController
         boolean accepted = false;
         if (dropTarget != null) {
             dropTarget.onDragExit(mDragObject);
-            if (!mIsInPreDrag && dropTarget.acceptDrop(mDragObject)) {
+            if (!mIsInPreDrag && dropTarget.acceptDrop(mDragObject)
+                    && acceptsDropWithStack(dropTarget)) {
                 if (flingAnimation != null) {
                     flingAnimation.run();
                 } else {
                     dropTarget.onDrop(mDragObject, mOptions);
+                    onAfterDrop(dropTarget);
                 }
                 accepted = true;
             }

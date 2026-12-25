@@ -57,6 +57,21 @@ public class LauncherDragController extends DragController {
     }
 
     @Override
+    protected void onStackDragFinished() {
+        mMultiDragHelper.onDragFinished();
+    }
+
+    @Override
+    protected boolean acceptsDropWithStack(DropTarget dropTarget) {
+        return mMultiDragHelper.canDropStackOn(dropTarget);
+    }
+
+    @Override
+    protected void onAfterDrop(DropTarget dropTarget) {
+        mMultiDragHelper.placeStackAfterDrop();
+    }
+
+    @Override
     protected Consumer<MotionEvent> getSecondaryEventConsumer() {
         return ev -> {
             mFlingToDeleteHelper.recordMotionEvent(ev);

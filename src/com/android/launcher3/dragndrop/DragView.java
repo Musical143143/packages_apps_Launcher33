@@ -36,6 +36,7 @@ import android.appwidget.AppWidgetHostView;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.drawable.AdaptiveIconDrawable;
@@ -69,7 +70,9 @@ import com.android.launcher3.util.ViewEx;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -90,6 +93,11 @@ public class DragView extends FrameLayout {
 
     private final int mBlurSizeOutline;
     protected final int mRegistrationX;
+
+    private final List<Drawable> mStackPeeks = new ArrayList<>();
+    private int mStackCount;
+    private final Paint mStackBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mStackBadgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     protected final int mRegistrationY;
     private final float mInitialScale;
     private final float mEndScale;
@@ -380,7 +388,9 @@ public class DragView extends FrameLayout {
 
     @Override
     public void draw(Canvas canvas) {
+        drawStackPeeks(canvas);
         super.draw(canvas);
+        drawStackBadge(canvas);
 
         // Draw after the content
         mHasDrawn = true;
@@ -393,6 +403,47 @@ public class DragView extends FrameLayout {
             canvas.restoreToCount(cnt);
             mBadge.draw(canvas);
         }
+    }
+
+    /**
+     * Shows up to two of the stacked icons peeking out behind this view, and the size of the
+     * stack. A [count] below 2 hides the badge.
+     */
+    public void setStackPreview(List<Drawable> peeks, int count) {
+        mStackPeeks.clear();
+        mStackPeeks.addAll(peeks.subList(0, Math.min(2, peeks.size())));
+        mStackCount = count;
+        invalidate();
+    }
+
+    private void drawStackPeeks(Canvas canvas) {
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = mStackPeeks.size() - 1; i >= 0; i--) {
+            Drawable peek = mStackPeeks.get(i);
+            float offset = (i + 1) * 6f * density;
+            int save = canvas.save();
+            canvas.translate(offset, -offset / 2f);
+            peek.setBounds(0, 0, mWidth, mHeight);
+            peek.draw(canvas);
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private void drawStackBadge(Canvas canvas) {
+        if (mStackCount < 2) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        float radius = 11f * density;
+        float cx = mWidth - radius * 0.5f;
+        float cy = radius * 0.5f;
+        mStackBadgePaint.setColor(getContext().getColor(android.R.color.system_accent1_500));
+        canvas.drawCircle(cx, cy, radius, mStackBadgePaint);
+        mStackBadgeTextPaint.setColor(Color.WHITE);
+        mStackBadgeTextPaint.setTextAlign(Paint.Align.CENTER);
+        mStackBadgeTextPaint.setTextSize(12f * density);
+        float baseline = cy - (mStackBadgeTextPaint.descent() + mStackBadgeTextPaint.ascent()) / 2f;
+        canvas.drawText(String.valueOf(mStackCount), cx, baseline, mStackBadgeTextPaint);
     }
 
     public void crossFadeContent(Drawable crossFadeDrawable, int duration) {
