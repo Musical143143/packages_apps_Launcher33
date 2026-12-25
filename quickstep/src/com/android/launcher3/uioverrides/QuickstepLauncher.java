@@ -139,6 +139,7 @@ import com.android.launcher3.allapps.AllAppsRecyclerView;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.appprediction.PredictionRowView;
+import com.android.launcher3.cos.CosClock;
 import com.android.launcher3.dagger.LauncherComponentProvider;
 import com.android.launcher3.desktop.DesktopRecentsTransitionController;
 import com.android.launcher3.display.DisplayController;
@@ -205,6 +206,7 @@ import com.android.quickstep.RecentsAnimationDeviceState;
 import com.android.quickstep.RecentsModel;
 import com.android.quickstep.SystemUiProxy;
 import com.android.quickstep.TaskUtils;
+import com.android.quickstep.cos.CosClockUnlock;
 import com.android.quickstep.TaskViewUtils;
 import com.android.quickstep.TopTaskTracker;
 import com.android.quickstep.fallback.RecentsState;
@@ -301,6 +303,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
      * recover. In all other cases this will remain null.
      */
     private PendingSplitSelectInfo mPendingSplitSelectInfo = null;
+
+    private CosClockUnlock mCosClockUnlock;
 
     @Nullable
     private DesktopRecentsTransitionController mDesktopRecentsTransitionController;
@@ -854,6 +858,11 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         OverviewComponentObserver.INSTANCE.get(this)
                 .addOverviewChangeListener(mOverviewChangeListener);
         new TraceStateLoggerHelper(this).startTraceStateLogger();
+        if (CosClock.isEnabled(this)) {
+            mCosClockUnlock = new CosClockUnlock(this);
+            SystemUiProxy.INSTANCE.get(this).setLauncherUnlockAnimationController(
+                    getComponentName().getClassName(), mCosClockUnlock);
+        }
     }
 
     @Override
@@ -1001,6 +1010,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
     @Override
     protected void onStop() {
         super.onStop();
+        if (mCosClockUnlock != null) {
+            mCosClockUnlock.dispatchClockState();
+        }
         TaskbarInteractor ti = mTaskbarInteractor;
         if (ti != null) {
             ti.onLauncherStop();
