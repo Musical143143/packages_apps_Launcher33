@@ -165,6 +165,22 @@
             android:persistent="true" />
     </PreferenceScreen>
 
+    <SwitchPreferenceCompat
+        android:key="pref_greeting_enabled"
+        android:title="@string/greeting_enabled_title"
+        android:summary="@string/greeting_enabled_summary"
+        android:defaultValue="true"
+        android:persistent="true" />
+
+    <ListPreference
+        android:key="pref_greeting_message"
+        android:title="@string/greeting_message_title"
+        android:summary="@string/greeting_message_summary"
+        android:entries="@array/greeting_message_entries"
+        android:entryValues="@array/greeting_message_values"
+        android:defaultValue="inspiration"
+        android:persistent="true" />
+
     <PreferenceScreen
         android:key="pref_dynamic_island_settings"
         android:persistent="false"

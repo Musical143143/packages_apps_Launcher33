@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The Android Open Source Project
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<resources>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+
+    <string name="greeting_enabled_title">Show greeting</string>
+    <string name="greeting_enabled_summary">Show a time-based greeting with an emoji on the home screen</string>
+    <string name="greeting_message_title">Greeting message</string>
+    <string name="greeting_message_summary">Line shown under the greeting</string>
+
+    <string-array name="greeting_message_entries">
+        <item>Inspiration</item>
+        <item>Quote</item>
+        <item>None</item>
+    </string-array>
+    <string-array name="greeting_message_values">
+        <item>inspiration</item>
+        <item>quote</item>
+        <item>none</item>
+    </string-array>
+
+    <string-array name="greeting_inspirations">
+        <item>Small steps add up to big changes.</item>
+        <item>Today is a fresh page. Write something good on it.</item>
+        <item>You do not have to be perfect to be amazing.</item>
+        <item>Progress, not perfection, is what counts.</item>
+        <item>Your future is built by what you do today.</item>
+        <item>Begin before you feel ready. Momentum follows.</item>
+        <item>Every expert was once a beginner.</item>
+        <item>Be kind to yourself, then go do the thing.</item>
+        <item>Consistency beats intensity over time.</item>
+        <item>A calm mind makes better decisions.</item>
+        <item>You have already come further than you think.</item>
+        <item>Focus on the next step, not the whole staircase.</item>
+        <item>Good things take time, and you are worth the wait.</item>
+        <item>Make today count, one honest effort at a time.</item>
+        <item>Courage is trying again after the first try.</item>
+        <item>Dream big, start small, act now.</item>
+    </string-array>
+
+    <string-array name="greeting_quotes">
+        <item>"Well done is better than well said." Benjamin Franklin</item>
+        <item>"The journey of a thousand miles begins with one step." Lao Tzu</item>
+        <item>"It always seems impossible until it is done." Nelson Mandela</item>
+        <item>"Simplicity is the ultimate sophistication." Leonardo da Vinci</item>
+        <item>"What we think, we become." Buddha</item>
+        <item>"Don't watch the clock; do what it does. Keep going." Sam Levenson</item>
+        <item>"The only way to do great work is to love what you do." Steve Jobs</item>
+        <item>"In the middle of difficulty lies opportunity." Albert Einstein</item>
+        <item>"It is not the mountain we conquer, but ourselves." Edmund Hillary</item>
+    </string-array>
+</resources>

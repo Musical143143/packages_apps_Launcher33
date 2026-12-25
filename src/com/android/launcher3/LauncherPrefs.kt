@@ -298,6 +298,8 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val SMARTSPACE_ALARM = backedUpItem("pref_smartspace_alarm", true)
         @JvmField val SMARTSPACE_BATTERY = backedUpItem("pref_smartspace_battery", false)
         @JvmField val SMARTSPACE_DAY_PROGRESS = backedUpItem("pref_smartspace_day_progress", false)
+        @JvmField val GREETING_ENABLED = backedUpItem("pref_greeting_enabled", true)
+        @JvmField val GREETING_MESSAGE = backedUpItem("pref_greeting_message", "inspiration")
         @JvmField val ISLAND_CORNER = backedUpItem("pref_island_corner", "default")
         @JvmField val ISLAND_APPEARANCE = backedUpItem("pref_island_appearance", "black")
         @JvmField val ISLAND_TIMER_MINUTES = backedUpItem("pref_island_timer_minutes", "5")
